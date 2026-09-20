@@ -13,11 +13,9 @@ MapVar("Nest_tutorial", false)
 MapVar("Nest_upgrade", false)
 MapVar("Per_species_nest_max", 13)
 MapVar("Max_nests_allowed", 20)
-MapVar('Nest_scouting_quadrants', {})
-MapVar('NA_Y_length', 0)
-MapVar('NA_X_length', 0)
 MapVar('NA_NestRoleZoom', 3)
 MapVar('NA_NestRoleName', false)
+MapVar('NA_Aggression_up_logs', {})
 
 function NA_Mod_Set(id)
 	id = id or CurrentModId
@@ -58,13 +56,7 @@ end
 function NA_create_runtime()
 	local species = Presets.NestingSpeciesPreset.Default --nests = ClassDescendantsList("TerritorialNest")
 	for _, v in ipairs(species) do
-		if v.nest_class and not Nest_Species_Savegame_Stats[v.id] then
-			local spawnflag = false
-			if v.nest_class == 'ScissorhandsNest' or v.nest_class == 'ShriekerNest' then
-				spawnflag = true
-			elseif v.nest_class == 'ConsortiumNest' and IsDlcAvailable('Robots') then
-				spawnflag = true
-			end
+		if v.nest_class and (not Nest_Species_Savegame_Stats[v.id] or not Nest_Species_Savegame_Stats[v.id]['spawn_allowed']) then
 			if not Nest_Species_Savegame_Stats[v.id] then
 				Nest_Species_Savegame_Stats[v.id] = {}
 			end
@@ -72,12 +64,17 @@ function NA_create_runtime()
 			Nest_Species_Savegame_Stats[v.id][v.id .. '_evo_cd'] = 0
 			Nest_Species_Savegame_Stats[v.id][v.id .. '_stored_aggr'] = 0
 			Nest_Species_Savegame_Stats[v.id][v.id .. '_aggro_events'] = 0
-			Nest_Species_Savegame_Stats[v.id]['spawnflag'] = spawnflag
 			Nest_Species_Savegame_Stats[v.id]['aggressive'] = v.aggressive
-			Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = v.spawnable
-			Nest_Species_Savegame_Stats[v.id]['attacked_by_player'] = false
+			Nest_Species_Savegame_Stats[v.id]['know_player'] = false
 			Nest_Species_Savegame_Stats[v.id]['attacked_by_others'] = {}
+			if not Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] and table.find(v['NaturalInRegions'],Region.id) then
+				Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = true
+			end
+			Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = v.spawnable
 		end
+	end
+	if not NA_Aggression_up_logs then
+		NA_Aggression_up_logs = {}
 	end
 end
 
@@ -86,22 +83,29 @@ function Setup_nest_mod()
 	-- off-map centre.
 	survivor_centre_stamp = false
 	CreateGameTimeThread(function()
-		WaitMsg("DlcsLoaded")
+		WaitInitialDlcLoad()
 		-- Unguarded on purpose: an `if not Nest_Species_Savegame_Stats` check is a trap (the MapVar defaults
 		-- to {}, always truthy), and NA_create_runtime is idempotent, so a guard would only ever skip it.
 		NA_create_runtime()
-		if Nest_scouting_quadrants == {} then
-			CreateMapGrid()
-		end
 		Faction_aggression_threshold = Max(0, 6 - Get_difficulty_offset())
 		Msg("UpdateNestRoleVisuals")
+		local to_wake_up = Max(Get_difficulty_offset() - 3,0)
+		while to_wake_up > 0 do
+			to_wake_up = to_wake_up - 1
+			local center = Get_center_of_survivors()
+			local closest = MapGetFirst(true,'TerritorialNest',function(nest,center)
+				if nest:IsAsleep() then
+					return nest:GetDist2D(center)
+				end
+			end,center)
+			closest:cheat_wake_up()
+		end
 	end)
 end
 
 OnMsg.ApplyModOptions = NA_Mod_Set
 OnMsg.GameStarted = Setup_nest_mod -- first start
 OnMsg.LoadGame = Setup_nest_mod    -- savegame load
-
 
 -- note we are switching cases, and no MapVar in use should start with a lowercase character
 function SavegameFixups.NA_MapVarCleanup()
@@ -137,8 +141,8 @@ function SavegameFixups.NA_MapVarCleanup()
 		flag = true
 	end
 	if MapVarValues["Max_nests_allowed"] ~= 1 then
-		Nest_Notifications = MapVarValues["Nest_Notifications"]
-		MapVarValues["Nest_Notifications"] = 1
+		Max_nests_allowed = MapVarValues["Max_nests_allowed"]
+		MapVarValues["Max_nests_allowed"] = 1
 		flag = true
 	end
 	local species = Presets.NestingSpeciesPreset.Default --nests = ClassDescendantsList("TerritorialNest")
@@ -174,7 +178,7 @@ function SavegameFixups.NA_MapVarCleanup()
 		end
 	end
 	if flag then
-		Bkob_Log("NA had to clean up some vars!")
+		DebugPrint("NA had to clean up some vars!\n")
 	end
 end
 
@@ -202,21 +206,18 @@ function Align_global_nest_cap()
 	if not cap then
 		cap = 19
 	end
-	DebugPrint("Checking if I need to delete nests!")
-	DebugPrint(#nests - cap)
+	DebugPrint("I need to delete ".. #nests - cap .. " nests!\n")
 	if #nests > (cap) then
-		DebugPrint("Still need to delete!")
 		local types = ClassDescendantsList('TerritorialNest')
 		local min = DivRound(cap, #types) - 1
 		local needed_delete = #nests - cap
 		local saved = {}
 		local count = 0
 		for _, nest in ipairs(nests) do
-			DebugPrint("looking at this nest: ")
-			DebugPrint(count)
+			DebugPrint("looking at a nest of this species: "..tostring(nest.nesting_species)..'\n')
 			count = count + 1
 			if saved[nest.class] and saved[nest.class] > min and needed_delete > 0 then
-				DebugPrint("Deleting this nest!")
+				DebugPrint("Deleting this nest!"..'\n')
 				-- delete
 				local members = nest.nest_members
 				for i = #members, 1, -1 do
@@ -228,37 +229,22 @@ function Align_global_nest_cap()
 				nest:CheatDelete()
 				needed_delete = needed_delete - 1
 			elseif not saved[nest.class] then
-				DebugPrint("Saving this nest!")
+				DebugPrint("Saving this nest!"..'\n')
 				saved[nest.class] = 1
-				DebugPrint("This many saved of this class: ")
-				DebugPrint(nest.class)
-				DebugPrint(saved[nest.class])
+				DebugPrint("This many saved of this class: "..nest.class..' '..saved[nest.class]..'\n')
 			else
-				DebugPrint("Saving this nest!")
+				DebugPrint("Saving this nest!"..'\n')
 				saved[nest.class] = saved[nest.class] + 1
-				DebugPrint("This many saved of this class: ")
-				DebugPrint(nest.class)
-				DebugPrint(saved[nest.class])
+				DebugPrint("This many saved of this class: "..nest.class..' '..saved[nest.class]..'\n')
 			end
 		end
 	end
 end
 
 ------------------------------ HELPER FUNCTIONS ------------------------------
-function Bkob_Log_NA(hard_string, var)
-	DebugPrint(hard_string)
-	if var then
-		DebugPrint(var)
-	end
-	DebugPrint("\n")
-	if EE_debug == 'all' then
-		print(hard_string)
-		print(var)
-	end
-end
 
 function is_inside_of(box, pos)
-	if box:GetDist2D(pos) == 0 then
+	if box:Dist2D(pos) == 0 then
 		return true
 	else
 		return false
@@ -285,6 +271,24 @@ function get_nest_species()
 		end
 	end
 	return to_return
+end
+
+
+function All_aggression_ups()
+	local retur = ''
+	for _,species in ipairs(NA_Aggression_up_logs) do
+		local name = species:sub(9)
+		name = name:gsub("^%l", string.upper)
+		retur = retur .. '\n<em>'..name..'</em>'
+	end
+	return retur
+end
+
+function TFormat.NestSpeciesAggression(context_obj,obj)
+	local append = All_aggression_ups()
+	if append then
+		return T{121134512100821,"The following nests and the units surrounding them are now aggressive towards us!"..append..'\n\n Note this is all species aggressive to us, the newest one is the last entry.'}
+	end
 end
 
 -- input a preset id, nest class name, preset, or nest object; output the NestingSpeciesPreset (or false)
@@ -342,25 +346,163 @@ function Get_nest_species_by_region(region)
 	return get_species_from_nest(NEST_BY_REGION[region] or 'ShriekerNest')
 end
 
+function All_Species_Allowed(aggressive_flag,ignore_species)
+	local subset = {}
+	ignore_species = ignore_species or ''
+	for _,id in ipairs(table.keys(Nest_Species_Savegame_Stats)) do
+		local stats = Nest_Species_Savegame_Stats[id]
+		if (not (id == ignore_species)) and stats['spawn_allowed'] and aggressive_flag == stats['aggressive'] then
+			subset[#subset+1] = id
+		end
+	end
+	return subset
+end
+
+function All_Species_Allowed_Preset_Only(aggressive_flag,ignore_species)
+	local subset = {}
+	for i = 1, #Presets.NestingSpeciesPreset.Default do
+		if Presets.NestingSpeciesPreset.Default[i] then
+			local nesting_species = Presets.NestingSpeciesPreset.Default[i]
+			local id = nesting_species.id
+			local aggressive = nesting_species.aggressive
+			local map = table.find(nesting_species['NaturalInRegions'],Region.id)
+			local spawnable = nesting_species.spawnable
+			if (not (id == ignore_species)) and aggressive_flag == aggressive and (map or spawnable) then
+				subset[#subset+1] = id
+			end
+		end
+	end
+	return subset
+end
+
+function Species_on_map()
+	local spec = {}
+	local nests = MapGet(true,'TerritorialNest')
+	for _,nest in ipairs(nests) do
+		if not table.find(spec,nest.class) then
+			spec[#spec+1] = nest.class
+		end
+	end
+	return spec
+end
+
+function Turn_one_species_aggressive()
+	local choices = {}
+	for _,species in ipairs(table.keys(Nest_Species_Savegame_Stats)) do
+		local savegame_stats = Nest_Species_Savegame_Stats[species]
+		local nest_species_preset = Presets.NestingSpeciesPreset.Default[species]
+		local base_species = nest_species_preset['unit_species']
+		local base_species_preset = Presets.UnitSpeciesGroup.Default[base_species]
+		local smart = base_species_preset['intelligence'] == 'coordinated'
+		local passive = not savegame_stats['aggressive']
+		if (not smart) and passive then
+			choices[#choices+1] = species
+		end
+	end
+	local to_aggro
+	if #choices > 0 then
+		to_aggro = choices[AsyncRand(#choices)+1]
+		Nest_Species_Savegame_Stats[to_aggro]['aggressive'] = true
+		NA_Aggression_up_logs[#NA_Aggression_up_logs+1]=to_aggro
+	end
+end
+
+function General_aggression_up()
+	print('General agression triggered!\n')
+	local species_to_trigger = Get_difficulty_offset() >= 6 and 2 or 1
+	local on_map = Species_on_map()
+	local aggressive = {}
+	for _,spec in ipairs(on_map) do
+		local species = get_species_from_nest(spec)
+		local stats = Nest_Species_Savegame_Stats[species]
+		if stats and stats.aggressive then
+			aggressive[#aggressive+1] = spec
+		end
+	end
+	local triggered = 1
+	if #aggressive < species_to_trigger then
+		aggressive[#aggressive+1] = Random_allowed_species(false,true)
+	end
+	while species_to_trigger > 0 and triggered < #aggressive do
+		species_to_trigger = species_to_trigger - 1
+		Aggression_up(aggressive[triggered],nil)
+		triggered = triggered + 1
+	end
+	if AsyncRand(100)+1 > 3*Get_difficulty_offset() then
+		Turn_one_species_aggressive()
+	end
+end
+
+function Specific_Species_Allowed(species,def_only)
+	if not Presets.NestingSpeciesPreset.Default[species] then return end
+	if def_only then
+		local def = Presets.NestingSpeciesPreset.Default[species]
+		if not( def.spawnable or table.find(v['NaturalInRegions'],Region.id)) then return false end
+	else
+		local real = Nest_Species_Savegame_Stats[species]
+		-- In case we trigger at the start of the game and
+		-- Nest_Species_Savegame_Stats is not initiatilized yet
+		if not real then return true end
+		if not real.spawn_allowed then return false end
+	end
+	return true
+end
+
+function Random_allowed_species(def_only,aggressive_flag, ignore_species)
+	local subset = {}
+	if def_only then
+		subset = All_Species_Allowed_Preset_Only(aggressive_flag,ignore_species)
+	else
+		subset = All_Species_Allowed(aggressive_flag,ignore_species)
+	end
+	return subset[AsyncRand(#subset)+1]
+end
+
+function Randomize_nesting_species()
+	local garunteed_predator = Get_nest_species_by_region()
+	local primary_herd_species = Random_allowed_species(true,false)
+	primary_herd_species = Presets.NestingSpeciesPreset.Default[primary_herd_species]
+	local prim_spawn_story = primary_herd_species['spawner_storybit']
+	local secondary_predator_species = Random_allowed_species(true,true,garunteed_predator)
+	secondary_predator_species =Presets.NestingSpeciesPreset.Default[secondary_predator_species]
+	local sec_spawn_story = secondary_predator_species['spawner_storybit']
+	local nest_count = MapCount(true,'TerritorialNest')
+	local bonus_adds = 4
+	if nest_count < Max_nests_allowed - 1 then
+		bonus_adds = bonus_adds - 1
+		ForceActivateStoryBit(prim_spawn_story, nil, nil, nil, true)
+		nest_count = nest_count + 1
+		if not Nest_Species_Savegame_Stats[primary_herd_species.id] then NA_create_runtime() end
+		Nest_Species_Savegame_Stats[primary_herd_species.id]['spawn_allowed'] = true
+	end
+	if nest_count < Max_nests_allowed - 1 then
+		bonus_adds = bonus_adds - 1
+		ForceActivateStoryBit(sec_spawn_story, nil, nil, nil, true)
+		nest_count = nest_count + 1
+		if not Nest_Species_Savegame_Stats[secondary_predator_species.id] then NA_create_runtime() end
+		Nest_Species_Savegame_Stats[secondary_predator_species.id]['spawn_allowed'] = true
+	end
+	while nest_count < Max_nests_allowed and bonus_adds > 0 do
+		bonus_adds = bonus_adds - 1
+		ForceActivateStoryBit(prim_spawn_story, nil, nil, nil, true)
+		nest_count = nest_count + 1
+	end
+end
+
 function Is_DLC_Present()
 	DebugPrint("Checking if DLC loaded\n")
 	return TradingShips['SmallCargoShip']
 end
 
-function mark_spawned_nest(nest_type)
+function mark_spawned_nest(species_name)
 	Global_nest_spawn_cd = GameTime() + MoonInstance.AttackCooldownMin
-	local species_name = get_species_from_nest(nest_type)
-	print(species_name)
-	local species_def = Presets.NestingSpeciesPreset.Default[species_name]
-	print(species_def)
-	local species_id = species_def.id
-	print(species_id)
-	if Nest_Species_Savegame_Stats[species_id] and Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd'] then
-		Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd'] = GameTime() +
+	if Nest_Species_Savegame_Stats[species_name] and Nest_Species_Savegame_Stats[species_name][species_name .. '_nest_spawn_cd'] then
+		Nest_Species_Savegame_Stats[species_name][species_name .. '_nest_spawn_cd'] = GameTime() +
 			(MoonInstance.AttackCooldownMin * 3)
 	else
-		DebugPrint("Nesting species does not have an entry in map vars for their nest spawn cd! Alert mod author!")
+		DebugPrint("Nesting species"..species_name.." does not have an entry in map vars for their nest spawn cd! Alert mod author!"..'\n')
 	end
+	Msg("UpdateNestRoleVisuals")
 end
 
 function NA_log_nest_evolved(nest)
@@ -422,7 +564,7 @@ function NA_QA(full_log)
 	--assert(Get_nest_by_region('Desertum')=='nesting_shriekers')
 	--assert(Get_nest_by_region('Sobrius')=='nesting_shriekers')
 	--assert(Get_nest_by_region('Saltu')=='nesting_scissorhands')
-	Bkob_Log("Testing Nest spawner storybits!")
+	DebugPrint("Testing Nest spawner storybits!"..'\n')
 	local all_nest_species = Presets.NestingSpeciesPreset.Default
 	-- this ensures there is one of each nest on the map for continued testing
 	local og_EP = EventProgress
@@ -520,246 +662,89 @@ function UnitInvader:Get_Nesting_Species()
 	return false
 end
 
---[[
-quadrants = {1={},2={}}
-......
-quadrants[1] = {
-	shriekers={
-			last_scout=y2d1,
-			map_objs={
-				1=scissorhand_nest_2,
-				2=scissorhand_nest_3,
-				3=consortium_nest_100
-			},
-			other_species={
-			-- Used to determine what other species are attackable inside of this quadrant
-				scissorhands={
-					1=scissorhands_nest_2,
-					2=scissorhands_nest_3
-				},
-				consortium={
-					1=consortium_nest_100
-				}
-			}
-	},
-	scissorhands={repeat.....
-	}
-}
---]]
-function CreateMapGrid()
-	local minx, miny, maxx, maxy = GetPlayBox():xyxy()
-	NA_X_length = MulDivRound(maxx - minx, 1, 5)
-	NA_Y_length = MulDivRound(maxy - miny, 1, 5)
+function EnhancedTerritorialNest:Cheat_Find_all_enemies()
+	if not self.scouted then
+		self.scouted = {}
+	end
+	print("Looking for nests that are not: "..self.nest_species..'\n')
+	MapForEach(true,'TerritorialNest',function(nest,me)
+		local my_species = me.nest_species
+		if not (nest.nest_species == my_species) then
+			print("Adding it to the list!\n")
+			me.scouted[nest]={object=nest,time=GameTime()}
+		end
+	end,self)
+end
 
-	local species = Presets.NestingSpeciesPreset.Default
-	for _, v in ipairs(species) do
-		if v.nest_class then
-			for quadrant = 1, 25 do
-				if not Nest_scouting_quadrants[quadrant] then
-					Nest_scouting_quadrants[quadrant] = {}
-				end
-				if not Nest_scouting_quadrants[quadrant][v.id] then
-					Nest_scouting_quadrants[quadrant][v.id] = {
-						last_scout = 0,
-						player_detected = false,
-						map_objs = {},
-						other_species = {},
-					}
-				end
-			end
+-- This uses the savegame stats to check
+function Can_spawn_nest(species_id,ignore_cds)
+	if not Presets.NestingSpeciesPreset.Default[species_id] then return end
+	if not Specific_Species_Allowed(species_id) then return false end
+
+	local _preset = Presets.NestingSpeciesPreset.Default[species_id]
+	local cap = Per_species_nest_max
+	local global_cap = Max_nests_allowed
+	local nest_class = _preset['nest_class']
+	local species_count = MapCount(true,nest_class)
+	local global_count = MapCount(true,'TerritorialNest')
+	if species_count > cap or global_count > global_cap then return false end
+	if species_count == 0 and #Species_on_map() >= 6 then return false end
+	if not ignore_cds then
+		local cd = Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd']
+		local global_cd = Global_nest_spawn_cd
+		if GameTime() < cd or GameTime() < global_cd then return false end
+	end
+
+	return true
+end
+
+function Natural_terrain_for(species)
+	if not Presets.NestingSpeciesPreset.Default[species] then return end
+	local _preset = Presets.NestingSpeciesPreset.Default[species]
+	if table.find(_preset['NaturalInRegions'],Region.id) then return true end
+end
+
+function Can_spawn_any_nest()
+	for _,species in ipairs(table.keys(Nest_Species_Savegame_Stats)) do
+		if Can_spawn_nest(species) then return true end
+	end
+end
+
+function Which_nests_can_spawn(cd_flag)
+	local can = {}
+	for _,species in ipairs(table.keys(Nest_Species_Savegame_Stats)) do
+		if cd_flag and Can_spawn_nest(species) then
+			can[#can+1] = species
+		elseif Can_spawn_nest(species,true) then
+			can[#can+1] = species
 		end
 	end
-	return Nest_scouting_quadrants
+	return can
 end
 
-function DebugQuadrant(no)
-	print("Quadrant: " .. no)
-	local this_quad = Nest_scouting_quadrants[no]
-	for _, species in ipairs(table.keys(this_quad)) do
-		if this_quad[species]['last_scout'] ~= 0 then
-			print("Has been explored by species: " .. species)
-			print("On day: " .. this_quad[species]['last_scout'])
-			print("And had recorded " .. #this_quad[species]['map_objs'] .. "  of other species")
-			print("Other species detected: ")
-			print(table.keys(this_quad[species]['other_species']))
-		else
-			print("Has not been explored by species: " .. species)
-		end
+function Spawn_random_nests(count)
+	count = count or 5
+	while count > 0 do
+		local options = Which_nests_can_spawn()
+		if #options == 0 then return end
+		local ind = AsyncRand(#options)+1
+		local selected = options[ind]
+		local storybit = Presets.NestingSpeciesPreset.Default[selected]['spawner_storybit']
+		ForceActivateStoryBit(storybit, nil, nil, nil, true)
+		count = count - 1
 	end
-end
-
-function DebugGetQuadrantSummary(quad)
-	quad = quad or 0
-	if quad < 1 then
-		for q = 1, 25 do
-			DebugQuadrant(q)
-		end
-	else
-		DebugQuadrant(quad)
-	end
-end
-
---- Quadrant Functions
-function Get_box_from_quadrant(quadrant_number)
-	if not NA_Y_length or not NA_X_length then
-		CreateMapGrid()
-	end
-	if not quadrant_number then return end
-	--print("Making box for quadrant: ",quadrant_number,'\n')
-	local start_x, _, _, start_y = GetPlayBox():xyxy()
-	--print('\nX start',start_x,'Y start',start_y,'\n')
-	local quad_obj = Uncollapse_quad(quadrant_number)
-	local box_y_end = start_y - ((quad_obj.y - 1) * NA_Y_length)
-	local box_y_start = box_y_end - NA_Y_length
-	--print("y quad: ",quad_obj.y,'\n')
-	--print("starts at ",box_y_start," and stops at ",box_y_end,'\n')
-	local box_x_start = start_x + ((quad_obj.x - 1) * NA_X_length)
-	local box_x_end = box_x_start + NA_X_length
-	--print("x quad: ",quad_obj.x,'\n')
-	--print("starts at ",box_x_start," and stops at ",box_x_end,'\n')
-	return box(box_x_start, box_y_start, 0, box_x_end, box_y_end, 0)
-end
-
-function Cheat_find_all_in_quadrant(quad_no, classname)
-	classname = classname or 'TerritorialNest'
-	local box = Get_box_from_quadrant(quad_no)
-	if not box then
-		--print('something went wrong getting the box!')
-		return {}
-	end
-	return MapGet(box, classname)
-end
-
-function compare_quad_maths(entity)
-	CreateMapGrid()
-	print("Unit is at ", entity:GetPosXYZ())
-	print('\n')
-	local quad_no = Get_quadrant_from_obj(entity, true)
-	local quad_box = Get_box_from_quadrant(quad_no)
-	print("Quad box is: \n")
-	print(quad_box)
-	print("Entity is at this position:")
-	print(entity:GetPosXYZ())
-	print("Is this entity inside the quadrants box that it reports to be in?")
-	print(is_inside_of(quad_box, entity))
-end
-
-function Player_presence_in_quadrant(quad_no)
-	local box = Get_box_from_quadrant(quad_no)
-	if not box then return false end
-	local players_stuff = MapCount(box, function(thing)
-		return IsValid(thing) and thing.player
-	end)
-	print("There are ", players_stuff, ' in this quadrant!\n')
-	return players_stuff > 0
-end
-
--- This is expected to be a map object
-function Get_quadrant_from_obj(entity, int_flag)
-	if NA_X_length == 0 or NA_Y_length == 0 then
-		CreateMapGrid()
-	end
-	local minx, miny, maxx, maxy = GetPlayBox():xyxy()
-	--print("\nStarting to count x coords at ",minx,'\n')
-	--print("Starting to count y coords at ",maxy,'but going down!\n')
-	int_flag = int_flag or false
-	local x, y, z = entity:GetPosXYZ()
-	local quad_x
-	local quad_y
-	--print("Unit is at this x position: ",x,'\n')
-	local x_rel = x - minx
-	local y_rel = y - miny
-	--print("Which is ",MulDivRound(x_rel*100,1,maxx-minx),'% across the map in x!\n')
-	--print("Unit is at this y position: ",y,'\n')
-	--print("Which is ",MulDivRound(y_rel*100,1,maxy-miny),'% across the map in y!\n')
-	for i = 1, 5, 1 do
-		if not quad_y then
-			local lowest_y = maxy - (i * NA_Y_length)
-			local highest_y = maxy - ((i - 1) * NA_Y_length)
-			print("Checking this y quadrant, ", i, '\n')
-			print('Which starts at y: ', lowest_y, ' and ends at ', highest_y, '\n')
-			if y < highest_y and y > lowest_y then
-				print("Which is more than this quadrant border: ", y, '\n')
-				quad_y = i
-			end
-		end
-	end
-	if not quad_y then
-		--print("This unit is currently out of bounds!",'\n')
-	end
-
-	local quad_x
-	for q = 1, 5, 1 do
-		if not quad_x then
-			--print("Checking this x quadrant, ",q,'\n')
-			--print('Which starts at x: ',minx + ((q-1) * NA_X_length), ' and ends at ',minx + (q * NA_X_length),'\n')
-			local check = minx + (q * NA_X_length)
-			if x < check then
-				--print("Which is more than this quadrant border: ",x,' < ',check,'\n')
-				quad_x = q
-			end
-		end
-	end
-	if not quad_x then
-		--print("This unit is currently out of bounds!",'\n')
-	end
-	if int_flag then
-		local times_5 = quad_y - 1
-		print("Returning quadrant no: ", times_5 * 5 + quad_x, '\n')
-		return times_5 * 5 + quad_x
-	else
-		print("Returning quadrant obj: ", { x = quad_x, y = quad_y }, '\n')
-		return { x = quad_x, y = quad_y }
-	end
-end
-
-function Collapse_quad(quad_obj)
-	local times_5 = quad_obj.y - 1
-	local quad_no = (times_5 * 5) + quad_obj.x
-	return quad_no
-end
-
-function Uncollapse_quad(quad_no)
-	local y = MulDivTrunc(quad_no - 1, 1, 5)
-	local x = quad_no - (y * 5)
-	y = y + 1
-	return { x = x, y = y }
-end
-
-function Get_adjacent_quads(quad_int)
-	local quads = {}
-	if quad_int - 1 > 0 then
-		quads[#quads + 1] = quad_int - 1
-	end
-	if quad_int + 1 <= 25 and quad_int % 5 ~= 0 then
-		quads[#quads + 1] = quad_int + 1
-	end
-	if quad_int + 5 <= 25 then
-		quads[#quads + 1] = quad_int + 5
-	end
-	if quad_int - 5 > 0 then
-		quads[#quads + 1] = quad_int - 5
-	end
-	return quads
-end
-
-function Reset_quadrant(quad_no, species)
-	Nest_scouting_quadrants[quad_no][species].last_scout = GameTime()
-	Nest_scouting_quadrants[quad_no][species].player_detected = false
-	Nest_scouting_quadrants[quad_no][species].map_objs = {}
-	Nest_scouting_quadrants[quad_no][species].other_species = {}
 end
 
 -- Removed this function from debug mode to test scouting / overrides needed for behaviors
 function UnitInvader:DbgPrintInvaderBehaviours()
 	if not self.invader_behaviours then
-		print("never had invader behaviours")
+		print("never had invader behaviours.\n")
 		return
 	end
 	if IsValidThread(self.invader_behaviours_thread) then
-		print("invader behaviours are running")
+		print("invader behaviours are running\n")
 	else
-		print("invader behaviours aren't running")
+		print("invader behaviours aren't running\n")
 	end
 	local previous = {}
 	local current, current_until
@@ -800,7 +785,7 @@ function UnitInvader:DbgPrintInvaderBehaviours()
 			table.insert(previous, "despawn")
 		end
 	elseif self.pathing then
-		print("new behavior detected!")
+		print("new behavior detected!\n")
 		current = "passive pathing"
 		current_until = self.path_until
 		-- inject new checks above this stay_awake_until, as this is the catchall from teh base bevahior bool
@@ -825,7 +810,7 @@ function UnitInvader:DbgPrintInvaderBehaviours()
 		current_until = max_int
 	end
 	if next(previous) then
-		print("previous behaviours (in no particular order):")
+		print("previous behaviours (in no particular order):\n")
 		for i, str in ipairs(previous) do
 			previous[i] = " - " .. str
 		end
@@ -833,19 +818,18 @@ function UnitInvader:DbgPrintInvaderBehaviours()
 	if current then
 		local until_str = (current_until == max_int) and "forever" or
 			("for " .. tostring(current_until / (const.HourDuration * 1.0)) .. " more hours")
-		print("current behaviour:", current, until_str)
+		print("current behaviour:", current, until_str,'\n')
 	end
 	if next(self.invader_behaviours) then
-		print("future behaviours:")
+		print("future behaviours:\n")
 		for i, behavior in ipairs(self.invader_behaviours) do
-			print("-", _InternalTranslate(behavior.EditorView, behavior))
+			print("-", _InternalTranslate(behavior.EditorView, behavior),'\n')
 		end
 	end
 end
 
 function TestConnectivityRandomTile(center)
 	DbgClear()
-
 	center = center or SelectedObj or GameStartPos
 
 	local nests = MapGet("map", "TerritorialNest")

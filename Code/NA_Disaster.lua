@@ -22,7 +22,6 @@ function Start_Nest_Disaster()
     MapVar('nest_disaster',GameTime()+hours_per_day)
 	local nest_class = MapVarValues['nest_disaster_species'] or MapVar(nest_disaster_species,Get_nest_by_region())
 	DebugPrint("The species is:\n")
-	DebugPrint(nest_class)
 	DebugPrint("\n")
 	local story_bit = disaster_sb[nest_class]
 	if story_bit then

@@ -90,16 +90,3 @@ DefineClass.NothNestMarker = {
 	NestClass = "NothNest",
 	--editor_color = RGB(255,0,0),
 }
-
-
-function NothNest:OnObjUpdate(time, update_interval)
-	MapForEach(self,self.territorial_range,'Unit',function(unit,nest)
-		if unit.CombatGroup ~= nest.CombatGroup then
-			if IsKindOf(unit,'Robot') then
-				unit:AddRobotCondition('Noth_nest_robo_decay')-- give decaying robo Noth_nest_robo_decay
-			else
-				unit:AddHealthCondition('Noth_nest_bio_decay')-- give decaying bio Noth_nest_bio_decay
-			end
-		end
-	end,self)
-end

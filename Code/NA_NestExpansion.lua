@@ -2,7 +2,6 @@ local hour_duration = const.HourDuration
 local day_duration = const.DayDuration
 local hours_per_day = day_duration / hour_duration
 
-
 function Juno_Cancer(force)
 	local nests = {}
 	if force then
@@ -11,39 +10,25 @@ function Juno_Cancer(force)
 		end)
 	else
 		nests = MapGet(true, 'TerritorialNest', function(nest)
-			if GameTime() - const.Scale.years > nest.spawned_on and nest.class ~= 'JunoNest' then
+			local spawned = nest.spawned_on or GameTime()
+			if GameTime() - const.Scale.years > spawned and nest.class ~= 'JunoNest' then
 				return true
 			end
 		end)
 	end
 	if #nests > 0 then
-		local roll = AsyncRand(#nests)
+		local roll = AsyncRand(#nests)+1
 		local to_convert = nests[roll]
 		return Convert_nest_into(to_convert, 'nesting_juno')
 	end
 end
 
-
-function NewNest_ClosestReCalc(species)
-	CreateRealTimeThread(function(species)
-		Sleep(1000)
-		local s_nests = MapGet(true,"TerritorialNest",function(nest,species)
-			if nest.nest_species == species then return true end
-		end,species)
-		for _, nest in ipairs(s_nests) do
-			-- pass
-		end
-	end
-	)
-end
-
---
-function OnMsg.NewNestEvent(nest_species)
-	NewNest_ClosestReCalc(nest_species)
-end
-
-
 function SpawnNestInsideMap(marker, seed, nest_type, danger_lvl)
+	print("Spawning a nest on the map!\n")
+	local pivot = {
+		ShriekerNest='nesting_shriekers',
+		ScissorhandsNest='nesting_scissorhands',
+	}
 	DebugPrint("Spawning a nest\n")
 	if marker and terrain.IsWater(marker) then
 		return
@@ -84,6 +69,18 @@ function SpawnNestInsideMap(marker, seed, nest_type, danger_lvl)
 		assert(false, "Prefab error: " .. err)
 	end
 	ResumePassEdits("SpawndNest")
+	local species_id
+	if pivot[nest_type] then
+		species_id = pivot[nest_type]
+	else
+		species_id = nest_type
+	end
+	if Nest_Species_Savegame_Stats[species_id] and Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd'] then
+		Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd'] = GameTime() +
+			(MoonInstance.AttackCooldownMin * 3)
+	else
+		DebugPrint("Nesting species does not have an entry in map vars for their nest spawn cd! Alert mod author!"..'\n')
+	end
 	return nest
 end
 
@@ -100,7 +97,7 @@ function PlacePrefabLogic:GetPrefabLoc(seed, params)
 	while #prefabs == 0 and r > 0 do
 		--("RETRYING BECAUSE I FAILED TO FIND")
 		prefabs = self:GetPrefabs(params)
-		local fresh_prefabs = PlacePrefabLogic:GetPrefabs(params)
+		fresh_prefabs = PlacePrefabLogic:GetPrefabs(params)
 		--("non-self prefab get count")
 		--(#fresh_prefabs)
 		--("self get of #prefabs")
@@ -214,18 +211,24 @@ DefineClass.EnhancedTerritorialNest = {
 	proximity = 1,
 	ui_attack_percent = 0,
 	ui_evo = 0,
+	can_attack_player = false,
+	closest = false,
 	sleep_check = 0,
 	awoken_at = 0,
-	attacked_by_player = false,
 	other_species_attacks = {},
+	scouted = {},
+	-- When I eventually make species intelligence(s) go up & down, need to have a msg that changes this field
+	smart_scouting = false,
 	-- set once on delayed init
 	wake_up_range = false,
 	attack_range = false,
+	nest_species = false,
 	-- set on init, update on scouting reports
-	to_scout = false,
 	to_attack = false,
 	know_player = false,
 	support_nest = false,
+	-- note that each of these are treated in increments of 50, not 100 like the actual proximity score.
+	max_scout_prox = 0,
 	wake_up_nest = false,
 	-- set on init, based on preset, edited when an event occurs.
 	aggressive = true,
@@ -238,15 +241,21 @@ function EnhancedTerritorialNest:Align_cgroup_members()
 end
 
 function NestDelayedInit(nest)
+	-- in case the nest dies before this goes off
+	if not IsValid(nest) then return end
 	nest:UpdateNextAttackTime()
 	nest:get_proximity()
+	local my_intelligence = Presets.UnitSpeciesGroup.Default[Presets.NestingSpeciesPreset.Default[nest.nest_species]['unit_species']]['intelligence']
+	if my_intelligence == 'sentient' or my_intelligence == 'coordinated' then
+		nest.smart_scouting = true
+	end
 	--nest:force_inert_if_capped()
-	nest.quadrant = Get_quadrant_from_obj(nest, true)
-	nest.wake_up_range = MulDivRound(NA_X_length + NA_Y_length, 3, 2)
-	nest.attack_range = MulDivRound(NA_X_length + NA_Y_length, 3, 2)
+	nest.wake_up_range = 4 * 150 * guim
+	nest.attack_range = 7 * 150 * guim
 	nest.spawned_on = GameTime()
 	-- adding this msg here because we need to complete init before other nests can do stuff based on this new nest....
-	Msg("NewNest", nest)
+	Msg("NANewNest", nest,nest.nest_species)
+	print(nest.handle .. " " .. nest.class .. " done with init!\n")
 end
 
 --~Presets.UnitSpeciesGroup.Default[Presets.NestingSpeciesPreset.Default[get_species_from_nest(SelectedObj.class)].unit_species]
@@ -275,7 +284,7 @@ end
 
 --This technically just increases the nest members, because the base game uses the nests herd to set the controlled territory
 function EnhancedTerritorialNest:expand()
-	DebugPrint("Nest Expanding it's territory!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " expanding it's territory!\n")
 	local expand_by = 6
 	local nodes = 0
 	local max_growths = 5
@@ -340,41 +349,38 @@ function Convert_nest_into(nest_to_convert, other_species, delete_old_members)
 		assert(false, "Prefab error: " .. err)
 	end
 	ResumePassEdits("SpawndNest")
-	AddGameNotification("JunoNestSpawned", nil, nil, { nest })
+	AddGameNotification("ConvertedNest", nil, nil, { nest })
 	return nest
 	--SpawnNestInsideMap(new_marker,nil,species.nest_class, 1)
 end
 
 function EnhancedTerritorialNest:give_ep_to_struct(ep)
 	if not ep then return end
-	Bkob_Log_NA("Nest storing EP in support structures\n")
+	DebugPrint(self.handle .. " " .. self.class .." storing EP in support structures\n")
 	local spore_building_def = g_Classes[Presets.NestingSpeciesPreset.Default[self.nest_species].spore_buildings]
 	-- spore_buildings defaults to false, so g_Classes[false] can be nil here.
 	if not spore_building_def then return end
-	Bkob_Log_NA(spore_building_def.class)
-	Bkob_Log_NA(self.territorial_range)
 	local spores_near = MapGet(self, self.territorial_range, spore_building_def.class)
 	-- Bail rather than error: consume_closest_node set consume_time = max_int before calling us, so an
 	-- error here is procall-caught but never recovered and the nest never consumes again.
 	if not spores_near or #spores_near == 0 then return end
-	Bkob_Log_NA("There are this many spore buildings near me: ", #spores_near)
+	DebugPrint(self.handle .. " " .. self.class ..' storing resources in the '..#spores_near..' '..spore_building_def.class..' at least this close to me '..MulDivRound(self.territorial_range,1,guim)..'\n')
 	local progress_each = DivRound(ep, #spores_near)
 	local spore_res = Resources[spore_building_def.MineResource] --Resources[spores_near[1]]
 	local spore_res_prog = spore_res.progress
 	local units_to_give = Max(1, DivRound(progress_each, spore_res_prog))
-	Bkob_Log_NA("Nest giving each nearby spore building this much resource units: ", units_to_give)
+	DebugPrint(self.handle .. " " .. self.class .." giving each nearby spore building this much resource units: ", units_to_give..'\n')
 	for _, spore in ipairs(spores_near) do
 		spore.MineAmount = spore.MineAmount + (units_to_give * const.ResourceScale)
 	end
 end
 
 function EnhancedTerritorialNest:consume_closest_node()
-	DebugPrint("Nest consuming nearest node\n")
+	DebugPrint(self.handle .. " " .. self.class .." consuming nearest node\n")
 	self.consume_time = max_int
 	local closest_res = MapFindNearest(self, self, self.territorial_range, "EntityClass", function(thing)
 		if (IsKindOf(thing, 'MineableRock') or IsKindOf(thing, 'Plant')) and not (IsKindOf(thing, 'NestSpore')) then return true end
 	end)
-	Bkob_Log_NA(closest_res)
 	if not closest_res then
 		self:expand()
 		return --we expand instead of consuming
@@ -390,13 +396,10 @@ function EnhancedTerritorialNest:consume_closest_node()
 		amount = closest_res.MineAmount
 	end
 	local node_res_units = DivRound(amount, const.ResourceScale)
-	local ep_scale = 1000
 	local progress = DivRound(Resources[res].progress * node_res_units, 10)
-	Bkob_Log_NA("Nest is eating a ", closest_res.class)
-	Bkob_Log_NA('Node has ', node_res_units, ' of ', res, ' in it! which is ', progress, ' EP')
+	DebugPrint(self.handle .. " " .. self.class .." is eating a " .. closest_res.class..', which has ', node_res_units, ' of ', res, ' in it! which is ', progress, ' EP'..'\n')
 	local EP_to_give = DivRound(progress, 4) -- flat 1/4 of EP is stored, the rest are "used" to grow / evolve
-	Bkob_Log_NA("Giving this much EP collectively to the nest nodes: ", EP_to_give)
-	DoneObject(closest_res)
+	DebugPrint(self.handle .. " " .. self.class .. " giving this much EP collectively to the nest nodes: ", EP_to_give..'\n')
 	self:give_ep_to_struct(EP_to_give)
 	local attack_cd = self.attack_delay
 	self.attack_time = self.attack_time - DivRound(attack_cd, 100)
@@ -416,7 +419,6 @@ end
 -- Make sure it is the closest nest to the player from a "general" direction
 -- And if not, make sure there is a nest in between this nest and the player.
 -- nest:Dist2D(me) < MulDivRound(3 * distance_to_beat,1,2) is my current way to detect if a nest is "in between" the player and this nest
-
 function EnhancedTerritorialNest:get_proximity()
 	-- Get_center_of_survivors averages the living party and falls back to the map
 	-- centre when no survivor is valid on-map (e.g. the whole party is out on an
@@ -424,7 +426,7 @@ function EnhancedTerritorialNest:get_proximity()
 	-- that empty list; this mirrors the mod's other survivor-centre call sites.
 	local center = Get_center_of_survivors()
 	local dist_to_center = self:GetDist2D(center)
-	local rate = 150 * guim  -- 150 meters per thresholdz
+	local rate = 100 * guim  -- 100 meters per radius
 	local prox = DivRound(dist_to_center, rate)
 	prox = Max(1, Min(10, prox)) -- closest nests have a prox of 1
 	self.proximity = prox
@@ -432,7 +434,7 @@ function EnhancedTerritorialNest:get_proximity()
 end
 
 function EnhancedTerritorialNest:Getui_evo()
-	DebugPrint("Getting the UI % how close to an evo the nest is\n")
+	--DebugPrint(self.handle .. " " .. self.class .. " getting the UI % how close to an evo the nest is\n")
 	local option_1 = DivRound(self.attacks_done * 100, self.attacks_to_evo)
 	local option_2 = check_count_and_upgrade(self.elder_class, {}, 100)
 	if option_2 ~= self.elder_class then
@@ -458,11 +460,29 @@ function EnhancedTerritorialNest:Getui_attack_cap()
 end
 
 function EnhancedTerritorialNest:Getui_attack_percent()
-	DebugPrint("Getting the UI % of how close an attack from the nest is\n")
+	--DebugPrint(self.handle .. " " .. self.class .. " getting the UI % of how close an attack from the nest is\n")
 	local time_till_attack = self.attack_time - GameTime()
 	local num = self.attack_delay - time_till_attack
 	local percent = DivRound(num * 100, self.attack_delay)
 	return Max(1, percent)
+end
+
+-- Moved this aggression to global var to allow runtime/save aggression changes
+function EnhancedTerritorialNest:IsAggressive(who)
+	if not Nest_Species_Savegame_Stats or not Nest_Species_Savegame_Stats[self.nest_species] then
+		NA_create_runtime()
+	end
+	-- need to switch to the local self.aggressive
+	--- BUT that also means I need to code the situation where a species aggression changes, and I need to propogate it
+	--- through the nests of that type (ignoring nests with self.aggression_locked, which I will denote as player forced stance)
+	local generally_angry = Nest_Species_Savegame_Stats[self.nest_species]['aggressive']
+	if generally_angry and who == 'player' and self:is_player_known() then
+		return true
+	elseif who and Nest_Species_Savegame_Stats[self.nest_species]['attacked_by_others'][who] then
+		return true
+	else
+		return generally_angry
+	end
 end
 
 function EnhancedTerritorialNest:IsAsleep()
@@ -478,8 +498,10 @@ function EnhancedTerritorialNest:IsSleepy()
 end
 
 function EnhancedTerritorialNest:change_nest_herd(force_evo)
-	Bkob_Log("Nest calculating if it needs to upgrade\n")
-	Bkob_Log("Forced Evo: ", force_evo)
+	DebugPrint(self.handle .. " " .. self.class .. " calculating if it needs to upgrade\n")
+	if force_evo then
+		DebugPrint(self.handle .. " " .. self.class .. " it is a forced Evo!"..'\n')
+	end
 	local elder = self.elder_class
 	local upgraded_flag = false
 	local evo, _, __
@@ -487,11 +509,10 @@ function EnhancedTerritorialNest:change_nest_herd(force_evo)
 		evo = Find_evolution(g_Classes[elder])
 	else
 		local AdditionalClassList = {}
-		AdditionalClassList[#AdditionalClassList + 1] = { self.adult_class, 150 }
-		AdditionalClassList[#AdditionalClassList + 1] = { self.hatchling_class, 50 }
 		evo, _, __ = check_count_and_upgrade(elder, AdditionalClassList, 100)
 	end
-	if evo == elder and self.adult_class == self.hatchling_class and self.adult_class == self.elder_class then
+	-- The Elder can be upgraded, but wasn't by the check_count_and_upgrade call
+	if evo == elder and Find_evolution(g_Classes[elder]) then
 		return upgraded_flag
 	end
 	-- base nests will just chain their units down
@@ -522,46 +543,42 @@ function EnhancedTerritorialNest:change_nest_herd(force_evo)
 	return upgraded_flag
 end
 
--- Moved this aggression to global var to allow runtime/save aggression changes
-function EnhancedTerritorialNest:can_be_aggressive(who)
-	if not Nest_Species_Savegame_Stats then
-		NA_create_runtime()
-	end
-	if Nest_Species_Savegame_Stats[self.nest_species]['aggressive'] then
-		return true
-	elseif who == 'player' and self.attacked_by_player then
-		return true
-	elseif Nest_Species_Savegame_Stats[self.nest_species]['attacked_by_others'].who then
-		return true
-	else
-		return false
-	end
-end
-
 function EnhancedTerritorialNest:RegisterTarget(unit, time)
-	-- The detection sweep can reach RegisterTarget before expand()/growth_event() lazily assign
-	-- nest_species, which would otherwise index Stats[nil] below.
 	if not self.nest_species then
 		self.nest_species = get_species_from_nest(self.class)
 	end
-	if not self.nest_species then return end
+	if not Nest_Species_Savegame_Stats[self.nest_species] or not Nest_Species_Savegame_Stats[self.nest_species]['spawn_allowed'] then
+		NA_create_runtime()
+	end
 	local wake_up_flag = false
-	if unit.player then
-		self.attacked_by_player = true
+	if unit.player and Nest_Species_Savegame_Stats[self.nest_species] then
+		self.know_player = true
 		Nest_Species_Savegame_Stats[self.nest_species]['attacked_by_player'] = false
 		wake_up_flag = true
-	elseif unit.nest then
+	elseif unit.nest and unit.nest.nest_species then
 		Nest_Species_Savegame_Stats[self.nest_species]['attacked_by_others'][unit.nest.nest_species] = true
-		wake_up_flag = true
+		-- if we did not already know about this nest
+		if not table.find(table.keys(self.scouted),unit.nest) then
+			wake_up_flag = true
+		end
+		if not self.scouted then
+			self.scouted = {}
+		end
+		self.scouted[unit.nest]={object=unit.nest,time=GameTime()}
 	end
-	if wake_up_flag and self.state ~= 'awake' and unit.nest.state ~= 'asleep' then
-		DebugPrint("Nest registering an attacker!\n")
-		self:SwitchState('sleepy')
+	if wake_up_flag then
+		if self.state ~= 'sleepy' then
+			DebugPrint(self.handle .. " " .. self.class .. " waking up from register attacker"..'\n')
+			self:SwitchState('sleepy')
+		end
+		-- updating targeting due to new unit
+		DebugPrint(self.handle .. " " .. self.class .. " need to recalculate targets"..'\n')
+		Thread_Update_Targets(self)
 	end
 end
 
 function EnhancedTerritorialNest:set_new_max_hp()
-	DebugPrint("Nest raising max HP\n")
+	DebugPrint(self.handle .. " " .. self.class .. " raising max HP\n")
 	local base_hp = 100000
 	local diff = Get_difficulty_offset()
 	local max_possible_hp = base_hp * 100 * diff
@@ -578,14 +595,13 @@ function EnhancedTerritorialNest:set_new_max_hp()
 end
 
 function EnhancedTerritorialNest:SwitchState(new_state)
-	DebugPrint("Nest switching it's internal state!\n")
+	print(self.handle .. " " .. self.class .. " switching it's internal state!\n")
 	new_state = new_state or nil
 	local notif_level = Nest_Notifications
-	if not new_state or new_state == self.state then
+	if not new_state or new_state == self.state or not self:is_player_known() then
 		return
 	end
 	if new_state == 'sleepy' and self.state == 'asleep' then
-		self.sleep_check = GameTime() + const.Scale.months
 		if notif_level == 2 then
 			ForceActivateStoryBit('asleep_too_sleepy', self, true)
 		elseif notif_level == 1 then
@@ -625,17 +641,26 @@ function EnhancedTerritorialNest:get_attack_cap()
 end
 
 function EnhancedTerritorialNest:calculate_interspecies_war_strength(who)
-	DebugPrint("Calculating interspecies war strength\n")
-	local nest_EP = 0
+	DebugPrint(self.handle .. " " .. self.class .. " calculating interspecies war strength\n")
+	local raw_nest_EP = 0
 	for _, defender in ipairs(who.nest_members) do
-		nest_EP = nest_EP + g_Classes[defender.class].EventProgressValue
+		raw_nest_EP = raw_nest_EP + g_Classes[defender.class].EventProgressValue
 	end
 	local rand = 75 + AsyncRand(75)
-	return nest_EP + rand
+	local random_nest_EP = MulDivRound(raw_nest_EP * rand, 1, 100)
+	local player_ep = EventProgress
+	local percent_enemy_nest_ep = MulDivRound(random_nest_EP*100,1,player_ep)
+	return percent_enemy_nest_ep
 end
 
+--[[
+EventProgress = 637 
+Other_Nest_EP = 4330
+~7 = MulDivRound(4330*100,1,637)
+]]
+
 function EnhancedTerritorialNest:calculate_attack_strength(who)
-	DebugPrint("Nest calculating it's attack score\n")
+	--DebugPrint(self.handle .. " " .. self.class .. " calculating it's attack score\n")
 	if who == 'player' then
 		local max_attack_strength_allowed = self:get_attack_cap()
 		local base_strength = self.base_strength or 20
@@ -648,13 +673,13 @@ function EnhancedTerritorialNest:calculate_attack_strength(who)
 		local species = get_species_from_nest(self.class)
 		local banked = 0
 		local species_banked_aggr = species .. '_banked_aggr'
-		if not Nest_Species_Savegame_Stats then
+		if not Nest_Species_Savegame_Stats[self.nest_species] or not Nest_Species_Savegame_Stats[self.nest_species]['spawn_allowed'] then
 			NA_create_runtime()
 		end
 		if Nest_Species_Savegame_Stats[species] and Nest_Species_Savegame_Stats[self.nest_species][species_banked_aggr] then
 			banked = Nest_Species_Savegame_Stats[self.nest_species][species_banked_aggr]
 		else
-			DebugPrint("Nesting species does not have an entry in map vars for their banked aggro! Alert mod author!")
+			DebugPrint("Nesting species does not have an entry in map vars for their banked aggro! Alert mod author!"..'\n')
 			Nest_Species_Savegame_Stats[self.nest_species] = {}
 			Nest_Species_Savegame_Stats[self.nest_species][species_banked_aggr] = 0
 		end
@@ -663,11 +688,6 @@ function EnhancedTerritorialNest:calculate_attack_strength(who)
 		local unfiltered_strength = base_strength + banked + subsequent_attacks + diff_increase - prox_loss
 		-- Make sure we don't go below base or above cap
 		local filtered_strength = Max(base_strength, Min(max_attack_strength_allowed, unfiltered_strength))
-		DebugPrint("Desired attack strength: ")
-		DebugPrint(unfiltered_strength)
-		DebugPrint("\nActual attack strength:")
-		DebugPrint(filtered_strength)
-		DebugPrint("\n")
 		return filtered_strength
 	elseif IsKindOf(who, 'EnhancedTerritorialNest') and self.nest_species ~= get_species_from_nest(who.class) then
 		return self:calculate_interspecies_war_strength(who)
@@ -704,10 +724,8 @@ function nest_find_spawn_fake(spawndef_instance, spawn_class, target)
 end
 
 function nest_find_attack_spawn(spawndef_instance, spawn_class, target)
-	--print("Finding spawn point near a nest!")
 	local playbox = GetPlayBox()
 	if not target then
-		--print("Didn't get a target to spawn near!")
 		target = spawndef_instance:ResolveTarget()
 	end
 	local def = spawn_class and g_Classes[spawn_class]
@@ -751,18 +769,6 @@ function nest_find_attack_spawn(spawndef_instance, spawn_class, target)
 	return nil
 end
 
-local post_spawn_animal = function(self, obj, target, context)
-	obj.CombatHostile = true
-	Msg("SpawnedAnimalThreat", obj)
-	give_nest_speed_effect(obj, self.nest.proximity)
-end
-
-local post_spawn_robot = function(self, obj, target, context)
-	obj:SetInvader(true)
-	Msg("SpawnedAnimalThreat", obj)
-	give_nest_speed_effect(obj, self.nest.proximity)
-end
-
 function give_nest_speed_effect(ob, prox)
 	local robot_flag = false
 	local times = prox or 1
@@ -779,40 +785,17 @@ function give_nest_speed_effect(ob, prox)
 	end
 end
 
---[[
-quadrants = {1={},2={}}
-......
-quadrants[1] = {
-	shriekers={
-			last_scout=y2d1,
-			map_objs={
-				1=scissorhand_nest_2,
-				2=scissorhand_nest_3,
-				3=consortium_nest_100
-			},
-			other_species={
-			-- Used to determine what other species are attackable inside of this quadrant
-				scissorhands={
-					1=scissorhands_nest_2,
-					2=scissorhands_nest_3
-				},
-				consortium={
-					1=consortium_nest_100
-				}
-			}
-	},
-	scissorhands={repeat.....
-	}
-}
---]]
-
-function EnhancedTerritorialNest:IsQuadrantScouted(quad_no)
-	local my_species_quad_logs = Nest_scouting_quadrants[quad_no][self.nest_species]
-	if my_species_quad_logs.last_scout == 0 or my_species_quad_logs.last_scout + const.Scale.years > GameTime() then
-		return false
-	else
-		return true
-	end
+function EnhancedTerritorialNest:Unspotted_Scout_mission()
+	DebugPrint(self.handle .. " " .. self.class .. ' is giving the player an emergency to stop a nearby scout!\n')
+	local spawn_def = SpawnDefs['Nest_scout_emergency_mission']
+	local instance = {}
+	instance.location = self
+	instance.nest = self
+	instance.SpawnClass = self.elder_class
+	instance.AdditionalClassList = {}
+	spawn_def = spawn_def:CreateInstance(instance)
+	local t = spawn_def:ResolveTarget()
+	spawn_def:ActivateSpawn(t, {}, 100)
 end
 
 function EnhancedTerritorialNest:OnDie(reason)
@@ -828,130 +811,8 @@ function EnhancedTerritorialNest:OnDie(reason)
 	end
 end
 
-function EnhancedTerritorialNest:MarkScouted(other_species, time)
-	rawset(self, other_species, time)
-end
-
-function ReportScoutingResults(quad_no, species, objects_to_report, player_found, nest)
-	Reset_quadrant(quad_no, species)
-	if nest.quadrant_scouting then
-		nest.quadrant_scouting = false
-	end
-	local scout_quad_logs = Nest_scouting_quadrants[quad_no][species]
-	if player_found then
-		scout_quad_logs['player_presence'] = true
-		DebugPrint("Player presence detected in this quadrant!\n")
-		if nest:IsAsleep() then
-			nest:SwitchState('sleepy')
-		end
-	end
-	scout_quad_logs.last_scout = GameTime()
-	scout_quad_logs['map_objs'] = objects_to_report
-	for _, obj in ipairs(objects_to_report) do
-		if IsKindOf(obj, "TerritorialNest") and obj.nest_species ~= species then
-			local that_species = obj.nest_species
-			if scout_quad_logs[that_species] then
-				scout_quad_logs[that_species][#scout_quad_logs[that_species] + 1] = obj
-			else
-				scout_quad_logs[that_species] = {}
-				scout_quad_logs[that_species][1] = obj
-			end
-			nest:MarkScouted(that_species, GameTime())
-		end
-		scout_quad_logs['map_objs'][#scout_quad_logs['map_objs'] + 1] = nest
-	end
-end
-
--- TODO instead of cheat learning about the quadrant, send out a nesting unit to scout
-function EnhancedTerritorialNest:Scout_Specific_Quad(quad_no,map_hacks)
-	DebugPrint("Nest is releasing a scouting unit!!\n")
-	local spawn_def = SpawnDefs['Nest_scout_passive']
-	if map_hacks then
-		print('Using the map hack version!')
-		spawn_def = SpawnDefs['Nest_scout_passive_map_hacks']
-	end
-	--used by invader to know what quadrant is to be scouted
-	-- And to track if the scout ever returned
-	if self.quadrant_scouting then
-		DebugPrint("Whelp, looks like my last scout is MIA...")
-	end
-	self.quadrant_scouting = quad_no
-	local instance = {}
-	instance.location = self
-	instance.nest = self
-	instance.SpawnClass = self.adult_class
-	instance.AdditionalClassList = {}
-	instance.AdditionalClassList[#instance.AdditionalClassList + 1] = { self.hatchling_class, 50 }
-	spawn_def = spawn_def:CreateInstance(instance)
-	local t = spawn_def:ResolveTarget()
-	spawn_def:ActivateSpawn(t, {}, 100)
-end
-
-function MegaScout(nest)
-	for i = 1, 25 do
-		nest:Scout_Specific_Quad(i)
-	end
-end
-
-function EnhancedTerritorialNest:scout_nearest_quad()
-	DebugPrint("\nScouting closest usncouted quad!\n")
-	if not self.quadrant then
-		self.quadrant = Get_quadrant_from_obj(self, true)
-	end
-	if not self.nest_species then
-		self.nest_species = get_species_from_nest(self.class)
-	end
-	if not Nest_scouting_quadrants[1] then
-		CreateMapGrid()
-	end
-	local to_scout
-	local shouldnt_scout = {}
-	if not Nest_scouting_quadrants[self.quadrant] then
-		CreateMapGrid()
-	end
-	local my_species_quad_logs = Nest_scouting_quadrants[self.quadrant][self.nest_species]
-	if not my_species_quad_logs then
-		CreateMapGrid()
-		my_species_quad_logs = Nest_scouting_quadrants[self.quadrant][self.nest_species]
-	end
-	if my_species_quad_logs.last_scout == 0 then
-		to_scout = self.quadrant
-	elseif my_species_quad_logs.last_scout + const.Scale.years < GameTime() then
-		to_scout = self.quadrant
-		goto continue
-	end
-	shouldnt_scout[#shouldnt_scout + 1] = self.quadrant
-	for i = 1, 5 do -- this limits the max scouting range to ~4 quadrants away
-		--ignoring diagonals because..... its hard
-		for _, no in ipairs(shouldnt_scout) do
-			for _, q in ipairs(Get_adjacent_quads(no)) do
-				if not table.find(shouldnt_scout, q) then
-					if Nest_scouting_quadrants[q][self.nest_species].last_scout == 0 then
-						to_scout = q
-						goto continue
-					elseif Nest_scouting_quadrants[q][self.nest_species].last_scout + const.Scale.years > GameTime() then
-						shouldnt_scout[#shouldnt_scout + 1] = q
-					else
-						--print("Whelp, guess Im going to scout quadrant",q,"now!\n")
-						to_scout = q
-						goto continue
-					end
-				end
-			end
-		end
-	end
-	::continue::
-	if not to_scout then
-		DebugPrint("No quadrants within a length of 5 need to be scouted! Omega eating instead!\n")
-		return
-	else
-		DebugPrint("I am scouting this quadrant:", to_scout, '\n')
-	end
-	self:Scout_Specific_Quad(to_scout)
-end
-
 function EnhancedTerritorialNest:nest_attack_player()
-	DebugPrint("Nest is attacking the player directly!\n")
+	DebugPrint(self.handle .. " " .. self.class .. ' is attacking the player directly!\n')
 	local spawn_def = SpawnDefs['nest_attack']
 	local instance = {}
 	instance.location = self
@@ -964,10 +825,14 @@ function EnhancedTerritorialNest:nest_attack_player()
 	local t = spawn_def:ResolveTarget()
 	local atk_str = self:calculate_attack_strength('player')
 	spawn_def:ActivateSpawn(t, {}, atk_str)
+	self.attacks_done = self.attacks_done + 1
+	if self.attacks_done > self.attacks_to_evo then
+		self:change_nest_herd(true)
+	end
 end
 
 function EnhancedTerritorialNest:nest_attack_non_player(enemy_nest)
-	DebugPrint("Nest is attacking a non player target near it!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " is attacking a non player target near it!\n")
 	local spawn_def = SpawnDefs['nest_attack']
 	local instance = {}
 	instance.location = self
@@ -978,12 +843,12 @@ function EnhancedTerritorialNest:nest_attack_non_player(enemy_nest)
 	instance.AdditionalClassList[#instance.AdditionalClassList + 1] = { self.hatchling_class, 50 }
 	spawn_def = spawn_def:CreateInstance(instance)
 	local t = spawn_def:ResolveTarget()
-	print("ACTIVATING SPAWN!")
+	print(self.handle .. " " .. self.class .. " ACTIVATING SPAWN!\n")
 	spawn_def:ActivateSpawn(t, {}, self:calculate_attack_strength(enemy_nest))
 end
 
 function EnhancedTerritorialNest:nest_support_closest(ally_nest)
-	DebugPrint("Nest is sending support to the closest nest!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " is sending support to the closest nest!\n")
 	local spawn_def = SpawnDefs['Support_same_species_passive']
 	local instance = {}
 	instance.location = self
@@ -1000,7 +865,7 @@ function EnhancedTerritorialNest:nest_support_closest(ally_nest)
 end
 
 function EnhancedTerritorialNest:overflow_spawn()
-	DebugPrint("Nest is overflowing with too much EP and is sending out a strong attack!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " is triggering overflow\n")
 	local spawn_def = SpawnDefs['nest_overflow']
 	local instance = {}
 	instance.location = self
@@ -1014,58 +879,6 @@ function EnhancedTerritorialNest:overflow_spawn()
 	spawn_def:ActivateSpawn(t, {}, self:calculate_attack_strength())
 end
 
-function EnhancedTerritorialNest:GetUnscoutedQuadrantsWithin(range)
-	range = range or 5
-	local unscouted = {}
-	local processed_quads = {}
-	local distance = 1
-	unscouted[distance] = {}
-	--print("I am in quadrant", self.quadrant,'\n')
-	if self:IsQuadrantScouted(self.quadrant) then
-		local distance_entry = unscouted[distance]
-		distance_entry[#distance_entry + 1] = self.quadrant
-	end
-	processed_quads[#processed_quads + 1] = self.quadrant
-	local temp_processed = {}
-	for i = 1, range do
-		distance = distance + 1
-		-- to make sure that if we do returned_obj[distance] contains ALL quadrants that distance or less
-		unscouted[distance] = table.copy(unscouted[distance - 1])
-		--print("Now checking quadrants at distance ",distance-1,'\n')
-		local distance_entry = unscouted[distance]
-		for _, qu in ipairs(processed_quads) do
-			local adjacent = Get_adjacent_quads(qu)
-			--print("Looking through these: ", adjacent,'\n')
-			for _, qua in ipairs(adjacent) do
-				if not table.find(processed_quads, qua) and not table.find(temp_processed, qua) then
-					temp_processed[#temp_processed + 1] = qua
-					local scouted = self:IsQuadrantScouted(qua)
-					if not scouted then
-						distance_entry[#distance_entry + 1] = qua
-					end
-				end
-			end
-		end
-		--print("Net new quadrants processed at ", #temp_processed," quadrants at distance ",distance-1,'\n')
-		--print("This many quadrants need scouting at this distance: ",#distance_entry,'\n')
-		for _, v in ipairs(temp_processed) do
-			processed_quads[#processed_quads + 1] = v
-		end
-		temp_processed = {}
-	end
-	return unscouted
-end
-
-function EnhancedTerritorialNest:IsPlayerKnown()
-	local my_species = get_species_from_nest(self.class)
-	for _, quad in ipairs(Nest_scouting_quadrants) do
-		if quad[my_species].player_presence then
-			return true
-		end
-	end
-	return false
-end
-
 function EnhancedTerritorialNest:IsCloserToPlayer(other_nest)
 	local compare_point = Get_center_of_survivors()
 	local my_distance = self:GetDist2D(compare_point)
@@ -1073,98 +886,8 @@ function EnhancedTerritorialNest:IsCloserToPlayer(other_nest)
 	return my_distance < other_distance
 end
 
--- A nest attacks the player only when it is the most-forward of its species; a nest behind a same-species ally sends
--- support to that ally instead. "Behind" = the ally is closer to the survivor centre AND within an angular sector of
--- this nest's own bearing from that centre. The angular gate is what stops support being sent to a nest ~180 degrees
--- opposite (on the far side of the player), which is what would march units through the player's base. Returns the ally
--- nest to support, or false if this nest is the front line.
-function EnhancedTerritorialNest:GetSupportTarget()
-	local center = Get_center_of_survivors()
-	local my_dist = self:GetDist2D(center)
-	local my_bearing = CalcOrientation(center, self:GetPos())
-	local sector = 60 * 60 -- +-60 degrees (HG angles are in 1/60-degree units) -> a 120-degree forward arc
-	local best, best_dist
-	best = CreateRealTimeThread(function(me)
-		MapForEach("map", me.class, function(nest, me)
-			local best, best_dist
-			Sleep(1000)
-			if nest == me or nest.proximity > me.proximity then return end
-			local n_dist = nest:GetDist2D(center)
-			if n_dist >= my_dist then return end -- only nests ahead of me (closer to the survivors)
-			if abs(AngleDiff(my_bearing, CalcOrientation(center, nest:GetPos()))) > sector then return end -- same sector only
-			if not best or n_dist < best_dist then
-				best, best_dist = nest, n_dist
-			end
-			return best
-		end, self)
-	end
-	,self)
-	return best or false
-end
-
-function EnhancedTerritorialNest:GetNearbyEnemiesNonPlayer(range)
-	local valid_targets = MapGet(self, range, "TerritorialNest", function(nest, me)
-		if IsKindOf(nest, "EnhancedTerritorialNest") and get_species_from_nest(nest.class) ~= me.nest_species
-			and nest[me.nest_species] and nest[me.nest_species] + const.Scale.years < GameTime() then
-			return true
-		end
-	end, self)
-	local closest = {}
-	for _, target in ipairs(valid_targets) do
-		if table.find(closest, target.nest_species) then
-			closest[target.nest_species] = target
-		else
-			closest[target.nest_species] = {}
-			closest[target.nest_species][1] = target
-		end
-	end
-	range = range or 5
-	local enemy_selection = {}
-	local processed_quads = {}
-	local my_quad = Nest_scouting_quadrants[self.quadrant][self.nest_species]
-	for _, species in pairs(my_quad.other_species) do
-		table.insert_unique(enemy_selection, species)
-	end
-	processed_quads[#processed_quads + 1] = self.quadrant
-	local temp_processed = {}
-	for i = 1, range do
-		for _, no in ipairs(processed_quads) do
-			for _, q in ipairs(Get_adjacent_quads(no)) do
-				local this_quad = Nest_scouting_quadrants[q][self.nest_species]
-				if not table.find(processed_quads, q) and not table.find(temp_processed, q) then
-					temp_processed[#temp_processed + 1] = q
-					for _, species in pairs(this_quad.other_species) do
-						table.insert_unique(enemy_selection, species)
-					end
-				end
-			end
-		end
-		for _, v in ipairs(temp_processed) do
-			processed_quads[#processed_quads + 1] = v
-		end
-		temp_processed = {}
-	end
-	return enemy_selection
-end
-
-function EnhancedTerritorialNest:ClosestSleepyNest(range)
-	range = range or max_int
-	local closest_sleepy = MapFindMin(self, range, "TerritorialNest", function(nest, me, range)
-		if nest.nest_species == me.nest_species and nest.state == 'asleep' and me:GetDist2D(nest) < range then
-			return me:GetDist2D(nest)
-		end
-	end, self, range)
-	if closest_sleepy then
-		return closest_sleepy
-	else
-		return false
-	end
-end
-
 function EnhancedTerritorialNest:support_arrived(allied_unit)
-	--print("A unit supporting me has arrived!")
 	if self.state == 'asleep' then
-		--print("This is going to try and wake me up!")
 		if not self.wake_up_alarms then
 			self.wake_up_alarms = 0
 		end
@@ -1182,7 +905,6 @@ function EnhancedTerritorialNest:support_arrived(allied_unit)
 		-- This means the first nest only needs a single wake up event
 		local threshold = threshold * awake
 		if self.wake_up_alarms > threshold then
-			--print("It did wake me up!")
 			self:SwitchState('awake')
 		else
 			--print("It did not wake me up, I need this many more: ",threshold - self.wake_up_alarms,'\n')
@@ -1208,17 +930,12 @@ function EnhancedTerritorialNest:support_arrived(allied_unit)
 	end
 	--print("This unit is a tier: ",EE_get_tier(compare),' tier unit\n')
 	if EE_get_tier(compare) > my_best then
-		--print("It is!")
 		self.attacks_done = self.attacks_done + 1
 		if self.attacks_done > self.attacks_to_evo then
-			--print("And it triggered an evolution!")
 			self:change_nest_herd(true)
 		end
 		goto continue
-	else
-		--print("It was not")
 	end
-	--print("Storing this units EP cost in the nearby structrues and reducing attack time!")
 	local EP_of_unit = g_Classes[allied_unit.class].EventProgressValue or 0
 	self:give_ep_to_struct(EP_of_unit)
 	local attack_cd = self.attack_delay
@@ -1228,7 +945,7 @@ function EnhancedTerritorialNest:support_arrived(allied_unit)
 end
 
 function EnhancedTerritorialNest:mega_consume()
-	DebugPrint("Nest is consuming a lot of biomass to speed up it's next attack and evolution!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " is consuming a lot of biomass to speed up it's next attack and evolution!\n")
 	local multiplier = Get_difficulty_offset()
 	for i = 1, 3 * multiplier do
 		self:consume_closest_node()
@@ -1236,8 +953,8 @@ function EnhancedTerritorialNest:mega_consume()
 end
 
 function EnhancedTerritorialNest:alert_neighbor(allied_sleepy_nest)
-	DebugPrint("Nest is sending support to the closest nest!\n")
-	local spawn_def = SpawnDefs['Nest_wakeup_alarm']
+	DebugPrint(self.handle .. " " .. self.class .. " is sending support to the closest nest!\n")
+	local spawn_def = SpawnDefs['Nest_wakeup_alarm_passive']
 	local instance = {}
 	instance.location = self
 	instance.nest = self
@@ -1249,57 +966,88 @@ function EnhancedTerritorialNest:alert_neighbor(allied_sleepy_nest)
 	spawn_def:ActivateSpawn(t, {}, 100)
 end
 
+function EnhancedTerritorialNest:deploy_scout()
+	DebugPrint(self.handle .. " " .. self.class .. " is sending out a scout\n")
+	local spawn_def = SpawnDefs['Nest_scout_passive']
+	local instance = {}
+	instance.location = self
+	instance.nest = self
+	instance.SpawnClass = self.adult_class
+	spawn_def = spawn_def:CreateInstance(instance)
+	local t = spawn_def:ResolveTarget()
+	spawn_def:ActivateSpawn(t, {}, 100)
+end
+
+function EnhancedTerritorialNest:is_player_known()
+	if self.know_player then return true end
+	if self.smart_scouting then
+		if Nest_Species_Savegame_Stats[self.nest_species] and Nest_Species_Savegame_Stats[self.nest_species]['know_player'] then return true end
+	end
+	return false
+end
+
+function EnhancedTerritorialNest:cheat_wake_up()
+	if not self:IsAsleep() then return end
+	self.know_player = true
+	if self.smart_scouting then
+		if Nest_Species_Savegame_Stats[self.nest_species] then
+			Nest_Species_Savegame_Stats[self.nest_species]['know_player'] = true
+		end
+	end
+	self:SwitchState('sleepy')
+	Msg('ScoutingReport',self)
+end
+
 function EnhancedTerritorialNest:growth_event()
-	DebugPrint("Nest has grown enough to do something!\n")
+	print(self.handle .. " " .. self.class .. " getting to do something!\n")
 	self:UpdateNextAttackTime()
 	self:change_nest_herd()
 	local spawn_def
 	local spawn_def_selection = {}
-	if self.state == 'sleepy' then
-		spawn_def_selection[#spawn_def_selection + 1] = { weight = 100, fun = self.overflow_spawn }
-		if self.to_scout then
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 200, fun = self.Scout_Specific_Quad, input = self.next_quad_to_scout }
-		else
-			-- this is a failure condition, to scout _something_. Should never trigger ideally as this is computationally intense in the OnObjUpdate function
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 15, fun = self.scout_nearest_quad }
+	if self:IsAsleep() then
+		spawn_def_selection[#spawn_def_selection + 1] = { weight = 30, fun = self.overflow_spawn, st = 'overflow' }
+		spawn_def_selection[#spawn_def_selection + 1] = { weight = 90, fun = self.deploy_scout, st = 'scouting' }
+		-- 3% chance to just wake up 
+		spawn_def_selection[#spawn_def_selection + 1] = { weight = 10, fun = self.cheat_wake_up, st = 'cheat waking up' }
+		if self.closest then
+			spawn_def_selection[#spawn_def_selection + 1] = { weight = 250, fun = self.Unspotted_Scout_mission, st = 'send an emergency scout' }
 		end
 		spawn_def = table.weighted_rand(spawn_def_selection, "weight")
 		spawn_def.fun(self)
+		print(self.handle .. " " .. self.class .. " I'm going to: " .. spawn_def.st..'\n')
 		return
-	else -- we are an alert nest.
-		if self.next_quad_to_scout then
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 200, fun = self.Scout_Specific_Quad, input = self.next_quad_to_scout }
+	else
+		spawn_def_selection[#spawn_def_selection + 1] = { weight = 50, fun = self.deploy_scout, st = 'scouting' }
+		spawn_def_selection[#spawn_def_selection + 1] = { weight = 20, fun = self.mega_consume, st = 'mega consume' }
+		-- non-player target and this nest wants to attack
+		if self.to_attack and self:IsAggressive(self.to_attack) then
+			spawn_def_selection[#spawn_def_selection + 1] = { weight = 250, fun = self.nest_attack_non_player, input = self.to_attack, st = 'attacking nonplayer' }
 		end
-		if self.to_attack then -- TODO and self.state == 'awake' then, locking inter-species warfare locked behind a disaster
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 200, fun = self.nest_attack_non_player, input = self.to_attack }
-		end
-		if not self.know_player then
-			if not self.next_quad_to_scout then
-				-- this is a failure condition, to scout _something_. Should never trigger ideally as this is computationally intense in the OnObjUpdate function
-				spawn_def_selection[#spawn_def_selection + 1] = { weight = 15, fun = self.scout_nearest_quad }
-			else
-				-- we place a second scout a specific quad to make it more to scout if the nest is awake, but does not know about the player
-				spawn_def_selection[#spawn_def_selection + 1] = { weight = 200, fun = self.Scout_Specific_Quad, input = self.next_quad_to_scout }
-			end
-		-- this means we know about the player, meaning we can attack them
-		elseif self.support_nest then
+		-- allied nest closer to player
+		if self.support_nest then
 			-- except we are not the closest, and instead need to send units the closest nest
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 150, fun = self.nest_support_closest, input = self.support_nest }
-		else
-			-- ok now we know we can actually attack the player, setting this weight to VERY high
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 600, fun = self.nest_attack_player }
+			spawn_def_selection[#spawn_def_selection + 1] = { weight = 300, fun = self.nest_support_closest, input = self.support_nest, st = 'supporting ally' }
+		--elseif self.can_attack_player then
 		end
+		-- nearby nest not yet awake
 		if self.wake_up_nest then
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 100, fun = self.alert_neighbor, input = self.wake_up_nest }
+			spawn_def_selection[#spawn_def_selection + 1] = { weight = 125, fun = self.alert_neighbor, input = self.wake_up_nest, st = 'Wake up call' }
 		end
-		-- backup events
-		spawn_def_selection[#spawn_def_selection + 1] = { weight = 10, fun = self.overflow_spawn }
-		spawn_def_selection[#spawn_def_selection + 1] = { weight = 50, fun = self.mega_consume }
+		DebugPrint(self.handle .. " " .. self.class ..  " I'm " ..self.state..'\n')
+		print(self.handle .. " " .. self.class .. " I can do: \n")
+		print(spawn_def_selection)
 		spawn_def = table.weighted_rand(spawn_def_selection, "weight")
+		print(self.handle .. " " .. self.class .. " I'm going to: " .. spawn_def.st..'\n')
 		if spawn_def.input then
 			spawn_def.fun(self, spawn_def.input)
 		else
 			spawn_def.fun(self)
+		end
+		print(self.handle .. " " .. self.class .. spawn_def.st..'\n')
+		if self.can_attack_player then
+			local atk_player = { fun = self.nest_attack_player, input = self.to_attack, st = 'Attacking player' }
+			print(self.handle .. " " .. self.class .. " I'm also going to: attack the player!"'\n')
+			atk_player.fun(self)
 		end
 		return
 	end
@@ -1310,16 +1058,14 @@ end
 
 function EnhancedTerritorialNest:UpdateNextAttackTime()
 	DebugPrint("Nest updating when to attack next\n")
-	local diff = Get_difficulty_offset() - 3
 	self.attack_delay = MoonInstance.AttackCooldownMin +
 		AsyncRand(MoonInstance.AttackCooldownMax - MoonInstance.AttackCooldownMin)
+	if Get_difficulty_offset() > 5 then
+		self.attack_delay = MulDivRound(self.attack_delay,1,2)
+	end
 	if self.state == 'asleep' then self.attack_delay = self.attack_delay * 2 end
 	self.attack_time = GameTime() + self.attack_delay --AsyncRand(fastest_attack_allowed,slowest_attack_allowed)
-	DebugPrint("Next attack time:\n")
-	DebugPrint(self.attack_time)
-	DebugPrint("\nGame Time:\n")
-	DebugPrint(GameTime())
-	DebugPrint("\n")
+	DebugPrint(self.handle .. " " .. self.class .. " next attack time: " .. self.attack_time..'\n')
 end
 
 function EnhancedTerritorialNest:TooTiredCheck()
@@ -1333,7 +1079,7 @@ function EnhancedTerritorialNest:OnObjUpdate(time, update_interval)
 	local health = self.Health
 	if health <= 0 then return end
 	if self.attack_time < GameTime() and health > 0 and not self:IsDestroyed() then
-		DebugPrint("Nest is activating!\n")
+		DebugPrint(self.handle .. " " .. self.class .. " is getting to do something!"..'\n')
 		self:growth_event()
 		-- grow_event contains logic to determine what this event really "does"
 	end
@@ -1376,26 +1122,15 @@ function UnitNesting:OnObjUpdate()
 	self:give_nest_effect()
 end
 
-function UnitNesting:ReportScoutingResult()
-	local quadrant = invader.target_quadrant
-	local day = GameTime()
-	local species = invader.location.nest_species
-	local list_of_found = self.observed_objects
-	nest_scouting_quadrants[quadrant][species]['last_scout'] = day
-	-- Override the last scouting report
-	nest_scouting_quadrants[quadrant][species]['map_objs'] = {}
-	nest_scouting_quadrants[quadrant][species]['other_species'] = {}
-	for _, b in ipairs(list_of_found) do
-		local handle = b['handle'] or false
-		if handle then
-			nest_scouting_quadrants[quadrant][species]['map_objs'][#nest_scouting_quadrants[quadrant][species]['map_objs'] + 1] =
-				handle
-			local species = get_species_from_nest(b.class)
-			if not nest_scouting_quadrants[quadrant][species]['other_species'][species] then
-				nest_scouting_quadrants[quadrant][species]['other_species'][species] = {}
+function Get_species_from_unit(unit_obj)
+	if unit_obj.SpeciesGroup then
+		print("Looking for the nesting species related to: ".. unit_obj.SpeciesGroup..'\n')
+		local entries = #Presets.NestingSpeciesPreset.Default
+		for i=1, entries do
+			local species = Presets.NestingSpeciesPreset.Default[i]
+			if species and species.unit_species == unit_obj.SpeciesGroup then
+				return species.id
 			end
-			nest_scouting_quadrants[quadrant][species]['other_species'][species][#nest_scouting_quadrants[quadrant][species]['other_species'] + 1] =
-				handle
 		end
 	end
 end
@@ -1429,10 +1164,10 @@ function UnitNesting:give_nest_effect()
 end
 
 function UnitNesting:UpdateAttachedUI()
-	if (not self.nest and not self:CheckForNewBehaviors()) or NA_NestRoleZoom == 0 then return end
 	RemoveAttachedUIToObject(self, 'NestRolePermanent')
 	RemoveAttachedUIToObject(self, 'NestRoleClose')
 	RemoveAttachedUIToObject(self, 'NestRoleFar')
+	if self:IsDead() or (not self.nest and not self:CheckForNewBehaviors()) or NA_NestRoleZoom == 0 then return end
 	local template
 	if NA_NestRoleZoom == 3 then
 		template = 'NestRolePermanent'
@@ -1444,6 +1179,13 @@ function UnitNesting:UpdateAttachedUI()
 	if template then
 		AddAttachedUIToObject(self, template, 'Task', self)
 	end
+end
+
+function UnitNesting:OnDie()
+	RemoveAttachedUIToObject(self, 'NestRolePermanent')
+	RemoveAttachedUIToObject(self, 'NestRoleClose')
+	RemoveAttachedUIToObject(self, 'NestRoleFar')
+	self:SetNest(false)
 end
 
 function UnitNesting:GetUIRole()
@@ -1467,7 +1209,7 @@ function UnitNesting:GetUIRole()
 		return T { "<image " .. support .. " 1800><name>", name = name }
 	elseif self.nest then
 		local image = defender
-		return T { "<image " .. image .. " 1800><name>", name = name }
+		return T { "<image " .. image .. " 600><name>", name = name }
 	end
 end
 
@@ -1489,6 +1231,31 @@ function UnitNesting:SetNest(nest)
 	if IsValid(nest) then
 		nest:AddNestMember(self)
 		--self:AddHUDName()
+	end
+end
+
+function UnitNesting:OnAttackReceived(attacker)
+	if not attacker then return end
+	local nest = self.nest
+	if not IsValid(nest) or not nest.RegisterTarget then
+		return
+	end
+	nest:RegisterTarget(attacker)
+	nest:UpdateEngagementRange(attacker)
+end
+
+function UnitNesting:UnitEnterDetection(unit)
+	local nest = self.nest
+	if not IsValid(nest) or not nest.RegisterTarget then
+		return
+	end
+	for _, member in ipairs(nest.nest_members) do
+		if member ~= self then
+			member:MarkAsDetected(unit)
+		end
+	end
+	if AttackTargetFilter(unit, self) then
+		return nest:RegisterTarget(unit)
 	end
 end
 
@@ -1600,13 +1367,6 @@ end
 
 function decay_speed(target)
 	local effect_id = 'nest_attack_speed'
-	--[[if IsKindOf(target,'Robot') then
-		effect_id = 'nest_attack_speed_robot'
-		target:RemoveRobotConditions(effect_id, "ReplaceOldest")
-	end--]]
-	-- Get_center_of_survivors falls back to the map centre when no survivor is valid
-	-- on-map; a bare AveragePoint2D(GetValidSurvivorsOnMap()) would crash on that empty
-	-- list. Same guarded helper the mod's other survivor-centre sites use.
 	local survivors = Get_center_of_survivors()
 	local distance_to = target:GetDist2D(survivors)
 	local prox = MulDivRound(distance_to, 1, 150 * guim)
@@ -1668,10 +1428,3 @@ function OnMsg.UpdateNestRoleVisuals()
 		nest_member:UpdateAttachedUI()
 	end)
 end
-
---[[ Debugging ovverride
-function CreateFloatingText(target, text, style, spot, stagger_spawn, params, game_time)
-	print(text)
-	return CreateCustomFloatingText(nil, target, text, style, spot, stagger_spawn, params, game_time)
-end
---]]

@@ -45,6 +45,9 @@ DefineClass.NestingSpeciesAggressionChange = {
 function NestingSpeciesAggressionChange:__exec(obj, context)
 	if not Presets.NestingSpeciesPreset.Default[self.species] then return end
 	Presets.NestingSpeciesPreset.Default[self.species]['aggression'] = self.new_aggressive
+	if self.new_aggressive then
+		NA_Aggression_up_logs[NA_Aggression_up_logs+1]=self.species
+	end
 end
 
 function NestingSpeciesAggressionChange:GetError()
@@ -68,7 +71,11 @@ DefineClass.NestingSpeciesSpawnableChange = {
 
 function NestingSpeciesSpawnableChange:__exec(obj, context)
 	if not Presets.NestingSpeciesPreset.Default[self.species] then return end
-	Presets.NestingSpeciesPreset.Default[self.species]['spawn_allowed'] = self.new_spawnable
+	if self.new_spawnable and Species_on_map() <= 5 then
+		Presets.NestingSpeciesPreset.Default[self.species]['spawn_allowed'] = true
+	else
+		Presets.NestingSpeciesPreset.Default[self.species]['spawn_allowed'] = false
+	end
 end
 
 function NestingSpeciesSpawnableChange:GetError()
@@ -85,9 +92,10 @@ end
 
 
 ---- Ok the below is the stuff used _just_ in expeditions
+--[[ commenting as the Ejecting is not scoped for 3.0
 
 function UnitExpedition:TraumaBond()
-	Bkob_Log_FE("Starting to spawn a unit around a colonist!")
+	DebugPrint("Starting to spawn a unit around a colonist!"..'\n')
     local spawn_def = SpawnDefs['spawn_nearby']
 	local map = Region.id
 	local animals = {}
@@ -96,23 +104,22 @@ function UnitExpedition:TraumaBond()
 		animals[#animals+1] = {id='Shrieker_T4',weight='100' }
 		animals[#animals+1] = {id='Ulfen_T4',weight='100' }
 		animals[#animals+1] = {id='Draka_T4',weight='100' }
+		animals[#animals+1] = {id='Tecatli_T4',weight='10' }
 		animals[#animals+1] = {id='Gujo_T4',weight='50' }
-
 		animals[#animals+1] = {id='Noth_T4',weight='50' }
 		animals[#animals+1] = {id='Scissorhands_T4',weight='50' }
 		animals[#animals+1] = {id='Shogu_T4',weight='50' }
+	else 
+
 	end
 	local def = class and g_Classes[class]
 	local instance = {}
 	instance.SpawnClass = class
 	instance.location = self
-	if name then
-		instance.name = name
-	end
 	if who and IsKindOf(def,'UnitAnimal') then
 		instance.PostSpawn = function(self,obj,target,context)
 				if not obj.Tameable then
-					Bkob_Log_FE("Animal can't be tamed")
+					DebugPrint("Animal can't be tamed"..'\n')
 					return
 				end
 				obj:CheatResearch()
@@ -173,19 +180,8 @@ function UnitExpedition:EjectAndStrand(unit,damage)
 	end
 	CreateGameTimeThread(function(balloon_base,unit)
 		Sleep(const.Scale.h)
-		local edge_quads = {1,2,3,4,5,6,10,11,15,16,20,21,25}
 		local pfclass = unit.pfclass
-		local closest, closest_dist
-		for _,quad in ipairs(edge_quads) do
-			local box = Get_box_from_quadrant(quad)
-			local dist = box:Dist2D(balloon_base)
-			if not closest_dist or dist < closest_dist then
-				closest = quad
-				closest_dist = dist
-			end
-		end
 		local target_dist_min = closest_dist
-		--local box = Get_box_from_quadrant(closest)
 		local target_dist_max = max_int
 		local connectivity_target = terrain.FindPassable(balloon_base, pfclass, target_dist_max)
 		local rand = InteractionRandCreate("BalloonEject")
@@ -230,7 +226,7 @@ function UnitExpedition:DamageLandingPad(percentage)
     pad:ChangeHealth(-net_loss, "balloon_damage")
     ObjModified(pad)
 end
-
+--]]
 
 function PlaceRandomExplorationSites(survivor)
 	local travel_time = 4
@@ -243,5 +239,21 @@ function PlaceRandomExplorationSites(survivor)
 	local chosen = survivor:TableWeightedRand(valid, "FoundByExplorationWeight", "SpawnExplorationSite")
 	if chosen then
 		local site = PlaceExpeditionSiteByTravelTime(chosen.id, travel_time)
+	end
+end
+
+local og_start_con = UnitConstruction.StartConstructionProgress
+
+function UnitConstruction:StartConstructionProgress(csite, activity, work_step, efficiency)
+	self.current_construction = csite
+	self.construction_work_step = work_step
+	self.current_construction_activity = activity
+	self.start_construction_time = GameTime()
+	self.last_construction_check_time = GameTime()
+	self.current_construction_points_gained = 0
+	if UIPlayer.research_center:IsTechResearched("deathfly_construction") then
+		self.current_construction_efficiency = efficiency * 2
+	else
+		self.current_construction_efficiency = efficiency
 	end
 end

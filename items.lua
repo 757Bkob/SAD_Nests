@@ -601,7 +601,6 @@ PlaceObj('ModItemFolder', {
 			}),
 		}),
 		PlaceObj('ModItemNotificationPreset', {
-			dismissable = false,
 			game_time = true,
 			id = "waking_up",
 			priority = "StoryBit",
@@ -963,41 +962,15 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('ModItemNotificationPreset', {
 			CanChangeGameSpeedLimit = function (self) return GetAccountStorageOptionValue("AnimalAttackEffect") == 1 end,
+			comment = "Units getting into this notif are handled in the InvaderBehaviorNestScout:OnAssign()",
 			dismissable = false,
-			fx_action = "UINotificationAnimalAttack",
-			game_speed = "normal",
 			id = "UnitsScouting",
 			msg_reactions = {
 				PlaceObj('MsgReaction', {
-					Event = "InvaderBehaviorAssign",
-					Handler = function (self, animal, new_behavior)
-						if IsKindOfClasses(new_behavior, "InvaderBehaviourAggressive", "InvaderBehaviourBerserk") and not animal:IsDead() and not animal.forced_pacification then
-							if animal:IsKindOf("UnitAnimal") then
-								NotificationObjRem("AnimalAttack_Spawned", animal)
-								if self:AddObject(animal) then
-									Msg("AnimalAttackCountChanged", self.id)
-								end
-							end
-						end
-					end,
-				}),
-				PlaceObj('MsgReaction', {
-					Event = "InvaderBehaviorExpire",
-					Handler = function (self, animal, behavior)
-						if not IsKindOfClasses(behavior, "InvaderBehaviourAggressive", "InvaderBehaviourBerserk") or animal:IsDead() or animal.forced_pacification then
-							if self:RemoveObject(animal) then
-								Msg("AnimalAttackCountChanged", self.id)
-							end
-						end
-					end,
-				}),
-				PlaceObj('MsgReaction', {
 					Event = "UnitDied",
-					Handler = function (self, unit)
+					Handler = function (self, unit, reason)
 						if IsValid(unit) then
-							if self:RemoveObject(unit) then
-								Msg("AnimalAttackCountChanged", self.id) 
-							end
+							self:RemoveObject(unit)
 						end
 					end,
 				}),
@@ -1005,44 +978,41 @@ PlaceObj('ModItemFolder', {
 					Event = "AnimalDone",
 					Handler = function (self, animal)
 						if IsValid(animal) then
-							if self:RemoveObject(animal) then
-								Msg("AnimalAttackCountChanged", self.id)
-							end
+							self:RemoveObject(animal)
 						end
 					end,
 				}),
 				PlaceObj('MsgReaction', {
 					Event = "AnimalTamed",
 					Handler = function (self, unit, animal, success, reason)
-						if success and IsValid(animal) then
-							if self:RemoveObject(animal) then
-								Msg("AnimalAttackCountChanged", self.id)
-							end
+						if IsValid(animal) then
+							self:RemoveObject(animal)
 						end
 					end,
 				}),
 			},
-			priority = "AnimalAlert",
+			priority = "Important",
 			remove_invalid_objs = true,
-			rollover_text = T(405116275636, --[[ModItemNotificationPreset UnitsScouting rollover_text]] "The following animals are alone and scouting the nearby area.<newline>Kill them before returning to their home and report what they find!<newline><newline><notif_list_units('UnitsScouting', false, 'by_class_id')>"),
+			rollover_text = T(405116275636, --[[ModItemNotificationPreset UnitsScouting rollover_text]] "The following animals are alone and scouting their nest's nearby area.<newline>Kill them before they return home to foil it's efforts!<newline><newline><notif_list_units('UnitsScouting', false, 'by_class_id')>"),
 			rollover_title = T(163183732848, --[[ModItemNotificationPreset UnitsScouting rollover_title]] "Nests are scouting!"),
 			save_in = "Mod/TGkJ3Tu",
 			suppressable = false,
-			text = T(578516300472, --[[ModItemNotificationPreset UnitsScouting text]] "Animal attack: <em><notif_list_units('UnitsScouting', 'count only')></em>"),
-		}),
-		PlaceObj('ModItemStoryBit', {
-			NotificationPriority = "Critical",
-			NotificationTitle = T(182342563992, --[[ModItemStoryBit unable_to_scout NotificationTitle]] "NA Code Alert"),
-			Text = T(414523202193, --[[ModItemStoryBit unable_to_scout Text]] 'The Lua code in "The Nests Awaken!" mod has soft failed.\nA nest tried to send a unit to scout a specific area of the map, but failed to find a point to go to.\nIn order for me to improve the code in this mod, please go to the steam/nexus forums and tell me the following:\n\n<ScoutFailed()>'),
-			Title = T(795131068782, --[[ModItemStoryBit unable_to_scout Title]] "Nest Awaken Failure"),
-			id = "unable_to_scout",
-			save_in = "Mod/TGkJ3Tu",
+			text = T(578516300472, --[[ModItemNotificationPreset UnitsScouting text]] "Nesting creatures scouting: <em><notif_list_units('UnitsScouting', 'count only')></em>"),
 		}),
 		PlaceObj('ModItemNotificationPreset', {
 			expiration = 480000,
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "DrakaNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(753812064855, --[[ModItemNotificationPreset DrakaNestSpawned rollover_text]] "A group of crystals has breached the earth near us"),
 			rollover_title = T(863979633496, --[[ModItemNotificationPreset DrakaNestSpawned rollover_title]] "New Draka Nest"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1053,6 +1023,15 @@ PlaceObj('ModItemFolder', {
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "ShoguNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(984181902160, --[[ModItemNotificationPreset ShoguNestSpawned rollover_text]] "A concentrated area is now afflicted by a massive blight!"),
 			rollover_title = T(616614314552, --[[ModItemNotificationPreset ShoguNestSpawned rollover_title]] "New Shogu Nest"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1063,6 +1042,15 @@ PlaceObj('ModItemFolder', {
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "DeathflyNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(157678601320, --[[ModItemNotificationPreset DeathflyNestSpawned rollover_text]] "We have detected a rock cliff that has a large Hummingfly populattion"),
 			rollover_title = T(194979347062, --[[ModItemNotificationPreset DeathflyNestSpawned rollover_title]] "New Deathfly Nest"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1073,6 +1061,15 @@ PlaceObj('ModItemFolder', {
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "GlutchNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(590152504714, --[[ModItemNotificationPreset GlutchNestSpawned rollover_text]] "The smell is coming from this direction!"),
 			rollover_title = T(652545019840, --[[ModItemNotificationPreset GlutchNestSpawned rollover_title]] "New Glutch Nest"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1083,6 +1080,15 @@ PlaceObj('ModItemFolder', {
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "JunoNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(132479633385, --[[ModItemNotificationPreset JunoNestSpawned rollover_text]] "A nest has twisted and morphed into a Juno nest!"),
 			rollover_title = T(253480175100, --[[ModItemNotificationPreset JunoNestSpawned rollover_title]] "New Juno Nest"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1093,6 +1099,15 @@ PlaceObj('ModItemFolder', {
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "NothNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(608350033794, --[[ModItemNotificationPreset NothNestSpawned rollover_text]] "Based on scouting, the debris seems to still retain its structural integrity. Meaning pure metal, not scrap!"),
 			rollover_title = T(215311316484, --[[ModItemNotificationPreset NothNestSpawned rollover_title]] "New Noth Nest"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1103,6 +1118,15 @@ PlaceObj('ModItemFolder', {
 			fx_action = "UINotificationImportant",
 			game_time = true,
 			id = "ConsortiumNestSpawned",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "TerritorialNestDestroyed",
+					Handler = function (self, nest, attacker)
+						self:RemoveObject(nest)
+					end,
+				}),
+			},
+			remove_invalid_objs = true,
 			rollover_text = T(212707868936, --[[ModItemNotificationPreset ConsortiumNestSpawned rollover_text]] "A large Consortium Automated Base has dropped from orbit!"),
 			rollover_title = T(133001288045, --[[ModItemNotificationPreset ConsortiumNestSpawned rollover_title]] "New Consortium Base"),
 			save_in = "Mod/TGkJ3Tu",
@@ -1117,10 +1141,95 @@ PlaceObj('ModItemFolder', {
 			save_in = "Mod/TGkJ3Tu",
 			text = T(818323081200, --[[ModItemNotificationPreset nests_disgorged text]] "A nest has released roaming units!"),
 		}),
+		PlaceObj('ModItemNotificationPreset', {
+			CanChangeGameSpeedLimit = function (self) return GetAccountStorageOptionValue("AnimalAttackEffect") == 1 end,
+			comment = "Units getting into this notif are handled in the InvaderBehaviourSupport:OnAssign()",
+			dismissable = false,
+			id = "UnitsSupporting",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "UnitDied",
+					Handler = function (self, unit, reason)
+						if IsValid(unit) then
+							self:RemoveObject(unit)
+						end
+					end,
+				}),
+				PlaceObj('MsgReaction', {
+					Event = "AnimalDone",
+					Handler = function (self, animal)
+						if IsValid(animal) then
+							self:RemoveObject(animal)
+						end
+					end,
+				}),
+				PlaceObj('MsgReaction', {
+					Event = "AnimalTamed",
+					Handler = function (self, unit, animal, success, reason)
+						if IsValid(animal) then
+							self:RemoveObject(animal)
+						end
+					end,
+				}),
+			},
+			priority = "Important",
+			remove_invalid_objs = true,
+			rollover_text = T(953748612194, --[[ModItemNotificationPreset UnitsSupporting rollover_text]] "The following animals are going from nest to nest.<newline>If they arrive, their new nest will receive a massive buff!<newline>Kill them before they arrive to stop them!<newline><newline><notif_list_units('UnitsSupporting', false, 'by_class_id')>"),
+			rollover_title = T(199400910198, --[[ModItemNotificationPreset UnitsSupporting rollover_title]] "Nests are helping each other"),
+			save_in = "Mod/TGkJ3Tu",
+			suppressable = false,
+			text = T(476071491407, --[[ModItemNotificationPreset UnitsSupporting text]] "Nesting creatures supporting: <em><notif_list_units('UnitsSupporting', 'count only')></em>"),
+		}),
+		PlaceObj('ModItemNotificationPreset', {
+			dismissable = false,
+			game_speed_limit_duration = 40000,
+			id = "NA_Scout_Special",
+			msg_reactions = {
+				PlaceObj('MsgReaction', {
+					Event = "InvaderBehaviorAssign",
+					Handler = function (self, animal, new_behavior)
+						if animal.mission_scout and not animal:IsDead() and not animal.forced_pacification then
+							self:AddObject(animal)
+						end
+					end,
+				}),
+				PlaceObj('MsgReaction', {
+					Event = "UnitDied",
+					Handler = function (self, unit, reason)
+						if IsValid(unit) then
+							self:RemoveObject(unit)
+						end
+					end,
+				}),
+				PlaceObj('MsgReaction', {
+					Event = "AnimalDone",
+					Handler = function (self, animal)
+						if IsValid(animal) then
+							self:RemoveObject(animal)
+						end
+					end,
+				}),
+				PlaceObj('MsgReaction', {
+					Event = "AnimalTamed",
+					Handler = function (self, unit, animal, success, reason)
+						if success and IsValid(animal) then
+							self:RemoveObject(animal)
+						end
+					end,
+				}),
+			},
+			priority = "AnimalAlert",
+			remove_invalid_objs = true,
+			rollover_text = T(302910659323, --[[ModItemNotificationPreset NA_Scout_Special rollover_text]] "The following animals are (or shortly will) report our presence to their home nests!<newline>Kill them before they arrive to keep our presence hidden!<newline><newline><notif_list_units('NA_Scout_Special', false, 'by_class_id')>"),
+			rollover_title = T(121390662713, --[[ModItemNotificationPreset NA_Scout_Special rollover_title]] "Scouts reporting to their nests"),
+			save_in = "Mod/TGkJ3Tu",
+			suppressable = false,
+			text = T(367395637986, --[[ModItemNotificationPreset NA_Scout_Special text]] "Scout(s) have detected us! <em><notif_list_units('NA_Scout_Special', 'count only')></em>"),
+		}),
 		}),
 	}),
 PlaceObj('ModItemFolder', {
-	'name', "Nest Agnostic",
+	'name', "Common Nest",
 	'NameColor', RGBA(255, 232, 45, 255),
 }, {
 	PlaceObj('ModItemHealthCondition', {
@@ -1275,6 +1384,14 @@ PlaceObj('ModItemFolder', {
 		FindSpawnLoc = function (self, spawn_class, target, context)
 			return nest_find_attack_spawn(self,spawn_class, target, context)
 		end,
+		PostSpawn = function (self, obj, target, context)
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
+		end,
 		SpawnAsGroup = true,
 		SpawnClass = "Scissorhands_T5",
 		SurvivorDistMax = -1000,
@@ -1321,6 +1438,15 @@ PlaceObj('ModItemFolder', {
 		FindSpawnLoc = function (self, spawn_class, target, context)
 			return nest_find_attack_spawn(self,spawn_class, target, context)
 		end,
+		PostSpawn = function (self, obj, target, context)
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
+			NotificationObjAdd("UnitsSupporting", obj)
+		end,
 		SpawnAsGroup = true,
 		SpawnClass = "Scissorhands_T5",
 		SurvivorDistMax = -1000,
@@ -1356,7 +1482,7 @@ PlaceObj('ModItemFolder', {
 					local objects_to_report = invader.observed_objects
 					local player_found = invader.player_found
 					local nest = invader.from_nest
-					ReportScoutingResults(quad_no,species,objects_to_report,player_found,nest)
+					invader:ReportScoutingResult()
 					invader:SetCommand("CmdDespawn")
 					return true
 				end,
@@ -1373,6 +1499,9 @@ PlaceObj('ModItemFolder', {
 		end,
 		PostSpawn = function (self, obj, target, context)
 			obj.from_nest = self.location
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
 		end,
 		SpawnAsGroup = true,
 		SpawnClass = "Scissorhands_T5",
@@ -1389,31 +1518,24 @@ PlaceObj('ModItemFolder', {
 	}),
 	PlaceObj('ModItemAnimalSpawnDef', {
 		Behaviours = {
-			PlaceObj('InvaderBehaviourNestScout', {
-				'Duration', 960000,
-				'RandomDuration', 960000,
-				'NoSleep', false,
-				'map_hack', true,
-				'log_classes', {
-					"TerritorialNest",
-				},
-				'distance_points', 15000,
-				'SearchLabels', {},
+			PlaceObj('AnimalSpawnDefBehaviourIdle', {
+				'Duration', 160000,
+				'DurationMod', function (self, unit)
+					local diff = Get_difficulty_offset() 
+					if diff >= 4 then
+						return 0
+					else
+						return MulDivRound(100,1,diff)
+					end
+				end,
 			}),
 			PlaceObj('InvaderBehaviourPassiveMove', {
 				'Duration', 0,
 				'complex_targeting', true,
 				'targeting_function', function (self, invader, progress) return invader.from_nest end,
-				'on_arrival', function (invader, target, progress)
-					local quad_no = invader.target_quadrant
-					local species = invader.from_nest.nest_species
-					local objects_to_report = invader.observed_objects
-					local player_found = invader.player_found
-					local nest = invader.from_nest
-					ReportScoutingResults(quad_no,species,objects_to_report,player_found,nest)
+				'on_arrival', function (invader, target, progress) invader:ReportScoutingResult()
 					invader:SetCommand("CmdDespawn")
-					return true
-				end,
+				return true end,
 			}),
 		},
 		CheckConnectivity = true,
@@ -1423,10 +1545,18 @@ PlaceObj('ModItemFolder', {
 		EnabledInTutorial = true,
 		EnabledWithoutSurvivors = false,
 		FindSpawnLoc = function (self, spawn_class, target, context)
-			return nest_find_attack_spawn(self,spawn_class, target, context)
+			return Scout_chase_pos_finder(self.location,g_Classes[spawn_class])
 		end,
 		PostSpawn = function (self, obj, target, context)
 			obj.from_nest = self.location
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.mission_scout = true
+			obj.player_found = true
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
 		end,
 		SpawnAsGroup = true,
 		SpawnClass = "Scissorhands_T5",
@@ -1436,9 +1566,8 @@ PlaceObj('ModItemFolder', {
 		TargetDistMax = 150000,
 		TargetDistMin = 75000,
 		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		TargetStartPosOnMissingTarget = true,
 		group = "Attacks_Insects_NEW",
-		id = "Nest_scout_passive_map_hacks",
+		id = "Nest_scout_emergency_mission",
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemAnimalSpawnDef', {
@@ -1720,6 +1849,150 @@ PlaceObj('ModItemFolder', {
 				'data_version', "1",
 			}),
 		},
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemStoryBit', {
+		Category = "Expedition",
+		Effects = {
+			PlaceObj('ExecuteCode', {
+				Code = function (self, obj)
+					Spawn_random_nests(1)
+				end,
+				param_bindings = false,
+			}),
+		},
+		Enabled = true,
+		HasNotification = false,
+		HasPopup = false,
+		NotificationAction = "nothing",
+		NotificationTitle = T(503230976162, --[[ModItemStoryBit Nest_Spawner NotificationTitle]] "I just saw a new nest of creatures!"),
+		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckGameRule', {
+				Negate = true,
+				Rule = "PeacefulMode",
+				param_bindings = false,
+			}),
+			PlaceObj('CheckRandom', {
+				Chance = 50,
+				param_bindings = false,
+			}),
+			PlaceObj('CheckExpression', {
+				EditorViewComment = "Can spawn any nest",
+				Expression = function (self, obj) return Can_spawn_any_nest() end,
+				param_bindings = false,
+			}),
+		},
+		Sets = set( "Negative", "Witness" ),
+		comment = "Spawns a single nest if it is allowed",
+		group = "AttackControllers",
+		id = "Nest_Spawner",
+		max_reply_id = 2,
+		qa_info = PlaceObj('PresetQAInfo', {
+			data = {
+				{
+					action = "Modified",
+					time = 1614238878,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1614683508,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1616682399,
+					user = "Gaby",
+				},
+				{
+					action = "Modified",
+					time = 1618315572,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1620638507,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1623070162,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1628604384,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1632476456,
+					user = "Gaby",
+				},
+				{
+					action = "Modified",
+					time = 1632816157,
+					user = "Gaby",
+				},
+				{
+					action = "Modified",
+					time = 1635936100,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1636384163,
+					user = "Gaby",
+				},
+				{
+					action = "Modified",
+					time = 1646752268,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1649249785,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1653120193,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1653305119,
+					user = "Vihar",
+				},
+				{
+					action = "Modified",
+					time = 1653306367,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1653899061,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1656940510,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1666262579,
+					user = "Ivan",
+				},
+				{
+					action = "Modified",
+					time = 1676384250,
+					user = "Ivan",
+				},
+			},
+			param_bindings = false,
+		}),
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	}),
@@ -2185,6 +2458,22 @@ PlaceObj('ModItemFolder', {
 			Msg("UpdateNestRoleVisuals")
 		end,
 	}),
+	PlaceObj('ModItemGameRuleDef', {
+		description = T(718193795987, --[[ModItemGameRuleDef init_nests description]] "The game map will spawn with more animal nests, based on the region selected.\n(Will cause a brief pause in gameplay while nests are added)"),
+		display_name = T(646090500329, --[[ModItemGameRuleDef init_nests display_name]] "Initial Nest Variety"),
+		id = "init_nests",
+		mod_version_major = 3,
+		msg_reactions = {
+			PlaceObj('MsgReaction', {
+				Event = "GameStarted",
+				Handler = function (self)
+					if IsGameRuleActive(self.id) then Randomize_nesting_species() end
+				end,
+				param_bindings = false,
+			}),
+		},
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "Nest Content: Shogu",
@@ -2225,7 +2514,8 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("ShoguNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("ShoguNestSpawned", obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"shogu_nest")
@@ -2233,7 +2523,7 @@ PlaceObj('ModItemFolder', {
 		SpawnTimeLimit = false,
 		SurvivorDistMin = 250000,
 		TargetClass = "FallingDebrisMarker",
-		TargetFilter = function (obj) return 0 == MapCount(obj, obj.MaxPrefabRadius, "ScavengeableDebris", "FallingDebris", "Building", "Human", "TerritorialNest") end,
+		TargetFilter = function (obj) return 0 == MapCount(obj, 50 * guim, "ScavengeableDebris", "FallingDebris", "Building", "Human", "TerritorialNest") end,
 		group = "StoryBits",
 		id = "ShoguNest",
 		save_in = "Mod/TGkJ3Tu",
@@ -2285,16 +2575,10 @@ PlaceObj('ModItemFolder', {
 		},
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "ShoguNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_shogu')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -2304,12 +2588,17 @@ PlaceObj('ModItemFolder', {
 		NotificationPriority = "Important",
 		NotificationText = T(350988880615, --[[ModItemStoryBit new_nest_shogu NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(898228788625, --[[ModItemStoryBit new_nest_shogu NotificationTitle]] "A meteor is landing nearby"),
-		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_shogu') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(319726521854, --[[ModItemStoryBit new_nest_shogu Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(975870355206, --[[ModItemStoryBit new_nest_shogu Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_shogu",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -2319,9 +2608,11 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Desertum", "Sobrius" ),
 		PrefabTags = {
 			shogu_nest = true,
 		},
+		aggressive = false,
 		id = "nesting_shogu",
 		nest_class = "ShoguNest",
 		resource_list = {
@@ -2339,7 +2630,6 @@ PlaceObj('ModItemFolder', {
 			}),
 		},
 		save_in = "Mod/TGkJ3Tu",
-		spawnable = false,
 		spawner_storybit = "new_nest_shogu",
 		spore_buildings = "ShoguSporeDeposit",
 		unit_species = "species_shogu",
@@ -2420,6 +2710,48 @@ PlaceObj('ModItemFolder', {
 			}),
 		},
 	}),
+	PlaceObj('ModItemExpeditionPreset', {
+		DisplayImage = "UI/Messages/Expeditions/exp_bow",
+		Expiration = 4800000,
+		FoundByExploration = true,
+		FoundByExplorationWeight = 30,
+		Icon = "UI/Icons/Expeditions/bow",
+		Obsolete = true,
+		OneInstanceOnly = true,
+		Prerequisites = {
+			PlaceObj('CheckOR', {
+				Conditions = {
+					PlaceObj('CheckTech', {
+						Tech = "FieldScissorhands",
+					}),
+					PlaceObj('CheckExpression', {
+						EditorViewComment = "one Scissorhand nest awoken",
+						Expression = function (self, obj)
+							return MapCount(true,'ScissorhandsNest', function(nest) if nest.state ~= 'inactive' then return true end end) > 0
+						end,
+					}),
+				},
+			}),
+		},
+		RelevantSkills = set( "Farming", "Healing" ),
+		StoryBits = {
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Scissorhand_Mating_event",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Single_Occupant_Scissor_Nest",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "HungryPest_Start",
+			}),
+		},
+		UILineColor = 4293083197,
+		description = T(263476748760, --[[ModItemExpeditionPreset NestAwaken_Exp_Shogu_Nest description]] "All the animals coming from this direction slowly limp forward, even when facing their certain demise.\nPlants don't even want to grow in that direction!\n\nAn alien disease or parasite sounds like the last thing we need.... but it absolutely should be dealt with"),
+		display_name = T(984814054200, --[[ModItemExpeditionPreset NestAwaken_Exp_Shogu_Nest display_name]] "[NA] Polluted Delta"),
+		id = "NestAwaken_Exp_Shogu_Nest",
+		mod_version_major = 3,
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "Nest Content: Juno",
@@ -2445,7 +2777,8 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("JunoNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("JunoNestSpawned", obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"juno_nest")
@@ -2485,13 +2818,17 @@ PlaceObj('ModItemFolder', {
 				Cooldown = "juno_cancer",
 				param_bindings = false,
 			}),
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_juno') end,
+				param_bindings = false,
+			}),
 		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(985386679829, --[[ModItemStoryBit new_nest_juno_trigger Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(597265661220, --[[ModItemStoryBit new_nest_juno_trigger Title]] "A meteor is landing nearby"),
 		Trigger = "Midnight",
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_juno_trigger",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -2507,7 +2844,6 @@ PlaceObj('ModItemFolder', {
 				Code = function (self, obj)
 					local converted_nest = Juno_Cancer(force)
 					AddGameNotification("JunoNestSpawned", nil, nil, {converted_nest})
-					mark_spawned_nest('nesting_juno')
 				end,
 				param_bindings = false,
 			}),
@@ -2558,6 +2894,7 @@ PlaceObj('ModItemFolder', {
 		id = "nesting_juno",
 		nest_class = "JunoNest",
 		save_in = "Mod/TGkJ3Tu",
+		spawnable = false,
 		spawner_storybit = "new_nest_juno_actual",
 		spore_buildings = "JunoSporeDeposit",
 		unit_species = "species_juno",
@@ -2647,6 +2984,48 @@ PlaceObj('ModItemFolder', {
 		id = "juno_cancer",
 		save_in = "Mod/TGkJ3Tu",
 	}),
+	PlaceObj('ModItemExpeditionPreset', {
+		DisplayImage = "UI/Messages/Expeditions/exp_bow",
+		Expiration = 4800000,
+		FoundByExploration = true,
+		FoundByExplorationWeight = 30,
+		Icon = "UI/Icons/Expeditions/bow",
+		Obsolete = true,
+		OneInstanceOnly = true,
+		Prerequisites = {
+			PlaceObj('CheckOR', {
+				Conditions = {
+					PlaceObj('CheckTech', {
+						Tech = "FieldScissorhands",
+					}),
+					PlaceObj('CheckExpression', {
+						EditorViewComment = "one Scissorhand nest awoken",
+						Expression = function (self, obj)
+							return MapCount(true,'ScissorhandsNest', function(nest) if nest.state ~= 'inactive' then return true end end) > 0
+						end,
+					}),
+				},
+			}),
+		},
+		RelevantSkills = set( "Farming", "Physical" ),
+		StoryBits = {
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Scissorhand_Mating_event",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Single_Occupant_Scissor_Nest",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "HungryPest_Start",
+			}),
+		},
+		UILineColor = 4293083197,
+		description = T(638847235121, --[[ModItemExpeditionPreset NestAwaken_Exp_Juno_Nest description]] "A field where herbivore animals gather often.\n\nSending a survivor with high Combat skill will improve the hunting results."),
+		display_name = T(263174305241, --[[ModItemExpeditionPreset NestAwaken_Exp_Juno_Nest display_name]] "[NA] Hunting Ground"),
+		id = "NestAwaken_Exp_Juno_Nest",
+		mod_version_major = 3,
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "New Content: Glutch",
@@ -2657,7 +3036,7 @@ PlaceObj('ModItemFolder', {
 		Coughing = true,
 		Description = T(661142601070, --[[ModItemHealthCondition glutch_fumes Description]] "The air has some very light fog every morning.\nIt is noticeably harder to breath, sleep, work, and harder to stay comfortable...\nIt all started when those weird trees bloomed, the ones Glutches seem to love.\n<em>Respirator based tools will remove this.<em>"),
 		DisplayName = T(102721215106, --[[ModItemHealthCondition glutch_fumes DisplayName]] "Something is in the air"),
-		IsCompatible = function (self, owner, ...) return not (self:HasValidSurvivalTool("RespiratorMask") or self:HasValidSurvivalTool("TacticalMaskPX")) end,
+		IsCompatible = function (self, owner, ...) return IsKindOf(self,'Human') and not (self:HasValidSurvivalTool("RespiratorMask") or self:HasValidSurvivalTool("TacticalMaskPX")) end,
 		Modifiers = {
 			PlaceObj('ModifyHuman', {
 				Id = "autoid_TGkJ3Tu_RhcVdm6",
@@ -2732,7 +3111,8 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("GlutchNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("GlutchNestSpawned",obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"glutch_nest")
@@ -2746,16 +3126,10 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "GlutchNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesing_glutch')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -2766,11 +3140,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(541641436971, --[[ModItemStoryBit new_nest_glutch NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(504538267993, --[[ModItemStoryBit new_nest_glutch NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_glutch') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(756744237257, --[[ModItemStoryBit new_nest_glutch Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(979015077197, --[[ModItemStoryBit new_nest_glutch Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_glutch",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -2780,6 +3160,7 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Saltu", "Sobrius" ),
 		PrefabTags = {
 			glutch_nest = true,
 		},
@@ -2881,6 +3262,48 @@ PlaceObj('ModItemFolder', {
 		},
 		'OverlayColor', RGBA(130, 38, 38, 255),
 	}),
+	PlaceObj('ModItemExpeditionPreset', {
+		DisplayImage = "UI/Messages/Expeditions/exp_bow",
+		Expiration = 4800000,
+		FoundByExploration = true,
+		FoundByExplorationWeight = 30,
+		Icon = "UI/Icons/Expeditions/bow",
+		Obsolete = true,
+		OneInstanceOnly = true,
+		Prerequisites = {
+			PlaceObj('CheckOR', {
+				Conditions = {
+					PlaceObj('CheckTech', {
+						Tech = "FieldScissorhands",
+					}),
+					PlaceObj('CheckExpression', {
+						EditorViewComment = "one Scissorhand nest awoken",
+						Expression = function (self, obj)
+							return MapCount(true,'ScissorhandsNest', function(nest) if nest.state ~= 'inactive' then return true end end) > 0
+						end,
+					}),
+				},
+			}),
+		},
+		RelevantSkills = set( "Construction", "Crafting", "Farming" ),
+		StoryBits = {
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Scissorhand_Mating_event",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Single_Occupant_Scissor_Nest",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "HungryPest_Start",
+			}),
+		},
+		UILineColor = 4293083197,
+		description = T(365222879877, --[[ModItemExpeditionPreset NestAwaken_Exp_Glutch_Nest description]] "The air is starting to smell weird... and a small tingle can be felt all over my body when I breathe deep.\n\nAfter triangulating the tingles, it's clear the smell is coming from this direction."),
+		display_name = T(517049728463, --[[ModItemExpeditionPreset NestAwaken_Exp_Glutch_Nest display_name]] "[NA] Source of Air Pollution"),
+		id = "NestAwaken_Exp_Glutch_Nest",
+		mod_version_major = 3,
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "New Content: Noth",
@@ -2906,7 +3329,8 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("NothNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("NothNestSpawned", obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"noth_nest")
@@ -2940,16 +3364,10 @@ PlaceObj('ModItemFolder', {
 		},
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "NothNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_noth')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -2960,11 +3378,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(140089047880, --[[ModItemStoryBit new_nest_noth NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(597141047859, --[[ModItemStoryBit new_nest_noth NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_metal_boar') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(696782011354, --[[ModItemStoryBit new_nest_noth Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(879463957682, --[[ModItemStoryBit new_nest_noth Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_noth",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -2974,6 +3398,7 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Desertum", "Sobrius" ),
 		PrefabTags = {
 			noth_nest = true,
 		},
@@ -3075,6 +3500,48 @@ PlaceObj('ModItemFolder', {
 		'OnObjOverlap', 3,
 		'Tags', set( "noth_nest" ),
 	}),
+	PlaceObj('ModItemExpeditionPreset', {
+		DisplayImage = "UI/Messages/Expeditions/exp_bow",
+		Expiration = 4800000,
+		FoundByExploration = true,
+		FoundByExplorationWeight = 30,
+		Icon = "UI/Icons/Expeditions/bow",
+		Obsolete = true,
+		OneInstanceOnly = true,
+		Prerequisites = {
+			PlaceObj('CheckOR', {
+				Conditions = {
+					PlaceObj('CheckTech', {
+						Tech = "FieldScissorhands",
+					}),
+					PlaceObj('CheckExpression', {
+						EditorViewComment = "one Scissorhand nest awoken",
+						Expression = function (self, obj)
+							return MapCount(true,'ScissorhandsNest', function(nest) if nest.state ~= 'inactive' then return true end end) > 0
+						end,
+					}),
+				},
+			}),
+		},
+		RelevantSkills = set( "Construction", "Crafting", "Farming" ),
+		StoryBits = {
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Scissorhand_Mating_event",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "Single_Occupant_Scissor_Nest",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "HungryPest_Start",
+			}),
+		},
+		UILineColor = 4293083197,
+		description = T(919265009173, --[[ModItemExpeditionPreset NestAwaken_Exp_Noth_Nest description]] "A cacophony of sounds are coming from this direction.\nWhatever is roiling is large, as most times the sounds are accompanied by small earthquakes!"),
+		display_name = T(487268832338, --[[ModItemExpeditionPreset NestAwaken_Exp_Noth_Nest display_name]] "[NA] Clanging and Crashes"),
+		id = "NestAwaken_Exp_Noth_Nest",
+		mod_version_major = 3,
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "New Content: Draka",
@@ -3100,7 +3567,8 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("DrakaNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("DrakaNestSpawned",obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"draka_nest")
@@ -3114,16 +3582,10 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "DrakaNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_draka')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -3134,11 +3596,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(236489551736, --[[ModItemStoryBit new_nest_draka NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(633753453556, --[[ModItemStoryBit new_nest_draka NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_draka') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(470958532767, --[[ModItemStoryBit new_nest_draka Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(448258832581, --[[ModItemStoryBit new_nest_draka Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_draka",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -3148,6 +3616,7 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Saltu", "Sobrius" ),
 		PrefabTags = {
 			draka_nest = true,
 		},
@@ -3245,6 +3714,711 @@ PlaceObj('ModItemFolder', {
 		},
 		'OverlayColor', RGBA(130, 38, 38, 255),
 	}),
+	PlaceObj('ModItemExpeditionPreset', {
+		DisplayImage = "UI/Messages/Expeditions/exp_sound_wave",
+		Expiration = 4800000,
+		FoundByExploration = true,
+		FoundByExplorationDisplayText = "",
+		FoundByExplorationWeight = 30,
+		Icon = "UI/Icons/Expeditions/sound_wave",
+		OneTime = true,
+		RelevantSkills = set( "Construction", "Farming", "Intellectual", "Physical" ),
+		StoryBits = {
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "NA_draka_exp_1",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "NA_draka_exp_2",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "NA_draka_exp_3",
+			}),
+		},
+		UILineColor = 4293083197,
+		description = T(142142088889, --[[ModItemExpeditionPreset NA_Exped_Draka_Nest description]] "At twilight and sunset, rainbows appear always pointing to this one spot.\n\nI don't think we will find a pot of gold... but any rare metal would be welcome!"),
+		display_name = T(635308160059, --[[ModItemExpeditionPreset NA_Exped_Draka_Nest display_name]] "[NA] Northern Lights"),
+		id = "NA_Exped_Draka_Nest",
+		mod_version_major = 3,
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemStoryBit', {
+		ActivationEffects = {
+			PlaceObj('ResearchTechEffect', {
+				TechId = "FieldEnergyCrystals",
+				param_bindings = false,
+			}),
+			PlaceObj('ResearchTechEffect', {
+				TechId = "FieldEnergyCrystals",
+				param_bindings = false,
+			}),
+		},
+		Category = "Exploration",
+		Enabled = true,
+		FxAction = "UINotificationExpedition",
+		Image = "Mod/TGkJ3Tu/PicsOritDidntHappen/DragonflySwarm.PNG",
+		NotificationText = T(276940686014, --[[ModItemStoryBit NA_draka_exp_1 NotificationText]] "Expedition complete: <ExplorationSiteName>"),
+		Text = T(966723768252, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Before I got too far away, I observed a large herd of Draka massing around a large blue crystal.\nI landed to get a closer look, and once I did things got a little clearer.\n\nWhen a Draka walks close to the crystal, some shards from the crystal fly out and attach themselves to the Draka's Carapace!\nFrom what I can tell, this has occurred plenty of times, judging by how many semi-crystaline Draka are in this herd!\n\nWhat should I do?"),
+		Title = T(324406846471, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+		group = "Expedition_FollowUP",
+		id = "NA_draka_exp_1",
+		max_reply_id = 10,
+		save_in = "Mod/TGkJ3Tu",
+		PlaceObj('StoryBitReply', {
+			Text = T(895337909315, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Examine the crystal further!"),
+			param_bindings = false,
+			unique_id = 7,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "draka_powder",
+					Reason = "Expedition Unlocked",
+					param_bindings = false,
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckOR', {
+					Conditions = {
+						PlaceObj('CheckSkillLevel', {
+							Amount = 5,
+							Condition = ">=",
+							Skill = "Combat",
+							param_bindings = false,
+						}),
+						PlaceObj('CheckExpression', {
+							EditorViewComment = "Piercing Deflection > 40%",
+							Expression = function (self, obj)
+								local pierce_deflect = obj:GetHitNegationChanceForType('piercing')
+								if pierce_deflect and pierce_deflect > 40 then
+									return true
+								else
+									return false
+								end
+							end,
+							param_bindings = false,
+						}),
+					},
+					param_bindings = false,
+				}),
+			},
+			Text = T(234919913341, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Turns out standing near a giant crystal as pieces off of it is quite hazardous!\nI've got a bunch of cuts and bruises, but nothing too serious.\n\nI have a good sample of broken crystals and crystal chunks, and once I'm back investigate them properly!\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nUnlock research investigating the special Draka Crystals.</em>"),
+			Title = T(768567891758, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			Weight = 200,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka_T4",
+					param_bindings = false,
+				}),
+			},
+			Text = T(829833421668, --[[ModItemStoryBit NA_draka_exp_1 Text]] "I'm alive.. I'M ALIVE?!?!\nLast I remembered a Draka was staring at a giant hole in my shoulder....\nA hole it caused by walking near that monolith\n\nIt's.... beside me? On the transport?!?\nOh great, I'm going to spend the last moments of my life delusional.\nAfterall, that would mean the Draka dragged me to my ride, and sent it back home.\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\nA high tier Draka will be brought back from this expedition.</em>\n<style TextNegative>Colonist taken immense damage</style>"),
+			Title = T(779298451223, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			Weight = 50,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(299368781476, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Lead one away to dissect"),
+			param_bindings = false,
+			unique_id = 8,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Text = T(799741072180, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Once I got close enough to a few Draka, I noticed the ones with the crystals where:\n#1 MUCH more blue than the others.\n#2 Their carapace where slightly translucent.\n#3 I swear look at me with more.... intelligence than the others\n\nRegardless, it was relatively easy to convince one of the blue ones to follow me.\nWell out of sight and earshot.\nLooks like their entire body is growing these Energy Crystals now!\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nColonist returning with a Cache of Energy Crystals.</em>"),
+			Title = T(900619278249, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Text = T(330237972193, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Once I got close enough to a few Draka, I noticed the ones with the crystals where:\n#1 MUCH more blue than the others.\n#2 Their carapace where slightly translucent.\n#3 I swear look at me with more.... intelligent than the others\n\nI couldn't split them very well though.\nannnndd I got a bit frustrated, and just slaughtered one.\nThat was a BAD idea, as the Blue Draka immediately started attacking me!\n\nI only have a few cuts and bruises, but I'm coming back empty handed.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nColonist gains 2 combat levels.</em>\n<style TextNegative>Nesting Draka and their nests are hostile!</style>"),
+			Title = T(810116935128, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(877076710057, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Try and tame one for live studying"),
+			param_bindings = false,
+			unique_id = 9,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Text = T(256354797589, --[[ModItemStoryBit NA_draka_exp_1 Text]] "These Crystal-infused Draka sure are smarter than the average Draka!\nI rolled up with some food and started my normal taming process.\nAnd lo and behold, I only had to teach a word once and they fully learned the behavior!\n\nI'm coming back with the top of the class!\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nThree high tier Draka will be brought back from this expedition.</em>"),
+			Title = T(363810721383, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Text = T(146653030338, --[[ModItemStoryBit NA_draka_exp_1 Text]] 'I took out some food and dropped it in front of them, just like we do back "home".\nBut the whole damn herd must have heard....\nAnd they all came barreling to get some food.\nIt made taming nearly impossible!\n\nI did manage to convince one to follow me into the transport.\nSo it wasn\'t a total loss.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nA medium tier Draka will be brought back from this expedition.</em>'),
+			Title = T(580648879819, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(241094122151, --[[ModItemStoryBit NA_draka_exp_1 Text]] "Pick up the errant shards for study"),
+			param_bindings = false,
+			unique_id = 10,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Text = T(598497578779, --[[ModItemStoryBit NA_draka_exp_1 Text]] "As I milled about the Draka herd, I noticed the ones with the crystals where:\n#1 MUCH more blue than the others.\n#2 Their carapace where slightly translucent.\n#3 I swear look at me with more.... intelligent than the others\n\nI collected mostly whole shards lying well out of range.\nAnd then I petted some of the more amicable Draka for some of the fine Crystals.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nColonist returning with a small amount of Energy Crystals.\nUnlock research investigating the special Draka Crystals.</em>"),
+			Title = T(730941061741, --[[ModItemStoryBit NA_draka_exp_1 Title]] "[The Nests Awaken] Crystal Transformation"),
+			param_bindings = false,
+		}),
+	}),
+	PlaceObj('ModItemStoryBit', {
+		ActivationEffects = {
+			PlaceObj('ResearchTechEffect', {
+				TechId = "FieldEnergyCrystals",
+				param_bindings = false,
+			}),
+			PlaceObj('ResearchTechEffect', {
+				TechId = "FieldEnergyCrystals",
+				param_bindings = false,
+			}),
+		},
+		Category = "Exploration",
+		Enabled = true,
+		FxAction = "UINotificationExpedition",
+		Image = "Mod/TGkJ3Tu/PicsOritDidntHappen/DragonflySwarm.PNG",
+		NotificationText = T(609602286254, --[[ModItemStoryBit NA_draka_exp_2 NotificationText]] "Expedition complete: <ExplorationSiteName>"),
+		Text = T(354357606806, --[[ModItemStoryBit NA_draka_exp_2 Text]] "I flew all the way to the source of the rainbow, and it is coming from a nearby plateau.\nBut there are some ramps up it, and show that right below the dirt topsoil is a deep blue crystal layer.\n\nThe suns light must hit these ramps at just the perfect angle to refract into a rainbow.\nAs I approach, I see a massive Draka herd milling around.\n\nWhat should I do?"),
+		Title = T(555829547533, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+		group = "Expedition_FollowUP",
+		id = "NA_draka_exp_2",
+		max_reply_id = 14,
+		save_in = "Mod/TGkJ3Tu",
+		PlaceObj('StoryBitReply', {
+			Text = T(825530256948, --[[ModItemStoryBit NA_draka_exp_2 Text]] "Land on top and dig a bit"),
+			param_bindings = false,
+			unique_id = 11,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 150000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 5,
+					Condition = ">=",
+					Skill = "Combat",
+					param_bindings = false,
+				}),
+				PlaceObj('CheckSkillLevel', {
+					Amount = 5,
+					Condition = ">=",
+					Skill = "Physical",
+					param_bindings = false,
+				}),
+			},
+			Text = T(741238334653, --[[ModItemStoryBit NA_draka_exp_2 Text]] "Well, the Draka don't like it when you hit the crystals.\nBUT they will back off if you manhandle the first 3 that try and stop you!\n\nI didn't go for kills, because these creatures could definately overwhelm me.\nThe Crystal layer broke quite easily, and I'm coming back with a large trove of the stuff!\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nColonist returning with a Cache of Energy Crystals.</em>"),
+			Title = T(794061802691, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			Weight = 50,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Text = T(168912496555, --[[ModItemStoryBit NA_draka_exp_2 Text]] "I got one good chunk of crystal out with a resounding boom.\nBut that was the signal for the whole Draka herd to start coming to defend their turf!\n\nI high tailed it out of there before I become a finer powder than the crystals on their hides.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nColonist returning with a small Cache of Energy Crystals.</em>"),
+			Title = T(436095884801, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			Weight = 50,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(542618840046, --[[ModItemStoryBit NA_draka_exp_2 Text]] "Observe the herd dynamics"),
+			param_bindings = false,
+			unique_id = 12,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 100000,
+					Resource = "RawMeatInsect",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Text = T(101888519908, --[[ModItemStoryBit NA_draka_exp_2 Text]] "My landing was... a little bumpy, as some Shriekers starting shooting at me!\n\nThankfully the Crystalized Draka immediately jumped in between us.\nWhen Shrieker spikes pierced their hides, it released an aggressively boisterous noise.\n\nMy ears are still ringing, but the Shriekers fared even worse than I.\nAs the Draka seemed to be able to direct the noise.... and shattered their bodies.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nColonist returning with a Cache of Insect Meat.</em>"),
+			Title = T(588059260309, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			Weight = 50,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka_T5",
+					param_bindings = false,
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 3,
+					Condition = ">=",
+					Skill = "Healing",
+					param_bindings = false,
+				}),
+			},
+			Text = T(188103041115, --[[ModItemStoryBit NA_draka_exp_2 Text]] "While I was beginning my descent, I watched as a Scissorhand band attacked the Draka Herd.\nThe Crystalized Draka moved to match them, and a fight erupted.\n\nThe Scissorhand's normally sharp blade arms could not easily pierce the apparently reinforced Draka carapace.\nThose crystals must be made of some strong stuff, because the attackers where no match.\n\nWhen I finally landed, I started to bandage the wounded Draka as best as you can.\nWhen I went to leave, I noticed one of the larger Crystalized Draka standing near my ride home.\nIt even followed me in after I opened the door!\nSo I guess I'm coming home with a friend.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nOne high tier Draka will be brought back from this expedition.</em>"),
+			Title = T(988500052860, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(687528463581, --[[ModItemStoryBit NA_draka_exp_2 Text]] "Try and tame a Blue Draka"),
+			param_bindings = false,
+			unique_id = 13,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka_T5",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka_T5",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka_T5",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 7,
+					Condition = ">=",
+					Skill = "Farming",
+					param_bindings = false,
+				}),
+			},
+			Text = T(403915491074, --[[ModItemStoryBit NA_draka_exp_2 Text]] "These Crystal-infused Draka sure are smarter than the average Draka!\nI rolled up with some food and started my normal taming process.\nAnd lo and behold, I only had to teach a word once and they fully learned the behavior!\n\nI'm coming back with the top of the class!\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nThree high tier Draka will be brought back from this expedition.</em>"),
+			Title = T(904100072267, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			Weight = 150,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka_T3",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 4,
+					Condition = ">=",
+					Skill = "Farming",
+					param_bindings = false,
+				}),
+			},
+			Text = T(242772403811, --[[ModItemStoryBit NA_draka_exp_2 Text]] 'I took out some food and dropped it in front of them, just like we do back "home".\nBut the whole damn herd must have heard....\nAnd they all came barreling to get some food.\nIt made taming nearly impossible!\n\nI did manage to convince one to follow me into the transport.\nSo it wasn\'t a total loss.\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nA medium tier Draka will be brought back from this expedition.</em>'),
+			Title = T(327215014332, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionTameRewardToSurvivor', {
+					SpawnClass = "Draka",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+			},
+			Text = T(449664443232, --[[ModItemStoryBit NA_draka_exp_2 Text]] "Now don't be mad.\nBut the Blue Draka's (The ones with the crystals fused to their skulls) seemed almost aware of what I was doing.\nThey all took a few looks at the treats and my movements, and just walked away.\n\nThe stupider ones who havn't gone near that crystal where quite enthralled, and I am bringing back a few of them!\n\n<em>A Draka Nest has spawned.\nLocal Draka nests will now spawn.\nFour Draka will be brought back from this expedition.</em>"),
+			Title = T(961282988317, --[[ModItemStoryBit NA_draka_exp_2 Title]] "[The Nests Awaken] The Crystal Rainbow"),
+			Weight = 50,
+			param_bindings = false,
+		}),
+	}),
+	PlaceObj('ModItemStoryBit', {
+		ActivationEffects = {
+			PlaceObj('ResearchTechEffect', {
+				TechId = "FieldEnergyCrystals",
+				param_bindings = false,
+			}),
+			PlaceObj('ResearchTechEffect', {
+				TechId = "FieldDraka",
+				param_bindings = false,
+			}),
+		},
+		Category = "Exploration",
+		Delay = 4000,
+		Enabled = true,
+		FxAction = "UINotificationExpedition",
+		NotificationText = T(128733126412, --[[ModItemStoryBit NA_draka_exp_3 NotificationText]] "Expedition complete: <ExplorationSiteName>"),
+		PopupFxAction = "MessagePopup",
+		ScriptDone = true,
+		SelectObject = false,
+		Text = T(633360180117, --[[ModItemStoryBit NA_draka_exp_3 Text]] "As I got closer, the warbles slowly turned into boisterous booms.\nBut when I landed, all I saw was a Draka and a some glowing blue crystals.\n\nWhile perplexed and wondering what to do next, the Draka wandered near the crystals.\nAnd lo and behold, the Crystals uprooted and flew <em>INTO</em> the Draka!\n\nNext thing I know, my ears are ringing and the Draka now faintly glows blue.\nOut of the corner of my eye I see a few more Draka wandering nearby.\nWhat should I do?"),
+		Title = T(470480903594, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+		group = "Expedition_FollowUP",
+		id = "NA_draka_exp_3",
+		max_reply_id = 20,
+		qa_info = PlaceObj('PresetQAInfo', {
+			Log = "Modified by Svetlio on 2020-Mar-04\nModified by Lina on 2020-Mar-04\nModified by Lina on 2020-Mar-06\nModified by Lina on 2020-Mar-26\nModified by Lina on 2020-Jun-25\nModified by Lina on 2020-Jul-15\nModified by Lina on 2020-Sep-28\nModified by Vihar on 2020-Oct-14\nModified by Ivan on 2020-Dec-21\nModified by Ivan on 2021-Jan-06\nModified by Vihar on 2021-Jan-06\nModified by Gaby on 2021-Jan-07\nModified by Lina on 2021-Jan-11\nModified by Ivan on 2021-Feb-11\nModified by Bobby on 2021-May-20\nModified by Lina on 2021-Aug-19\nModified by Lina on 2021-Aug-23\nModified by Lina on 2021-Aug-24\nModified by Lina on 2021-Aug-31\nModified by Lina on 2021-Sep-02\nModified by Gaby on 2021-Sep-03\nModified by Lina on 2021-Dec-17\nModified by Lina on 2022-Jan-07\nModified by Xaerial on 2022-Oct-10",
+			param_bindings = false,
+		}),
+		save_in = "Mod/TGkJ3Tu",
+		PlaceObj('StoryBitReply', {
+			Text = T(280961674206, --[[ModItemStoryBit NA_draka_exp_3 Text]] "Harvest those crystals!"),
+			param_bindings = false,
+			unique_id = 18,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 6,
+					Condition = ">=",
+					Skill = "Farming",
+					param_bindings = false,
+				}),
+			},
+			Text = T(215508652720, --[[ModItemStoryBit NA_draka_exp_3 Text]] "The Draka that just turned blue seemed to be in a stupor.\nI also made sure to spook the Draka before any of them came close enough to trigger these crystals again.\n\nA quick and uneventful harvest later, and I'm bringing home crystals!\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\n50 Energy Crystals gained.</em>"),
+			Title = T(889845625583, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('AddRemoveHealthCondition', {
+					BodyPartGroup = "WholeHead",
+					HealthCond = "NA_tinnitus",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 20000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 5,
+					Condition = ">=",
+					Skill = "Physical",
+					param_bindings = false,
+				}),
+				PlaceObj('CheckSkillLevel', {
+					Amount = 3,
+					Condition = "<=",
+					Skill = "Farming",
+					param_bindings = false,
+				}),
+			},
+			Text = T(390028165225, --[[ModItemStoryBit NA_draka_exp_3 Text]] "In my defense, those crystals looked like rocks.\nSo hit one with my pickaxe.\nUnfortunately, this caused a MASSIVE reaction that caused all the crystals to shatter.\nMy ears may never recover....\n\nThat did spook the Draka though, and gave me enough time to collect the shards.\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\n20 Energy Crystals gained.\nColonist will have hearing issues for a long time.\n</em>"),
+			Title = T(721232080522, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+			Weight = 50,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('AddRemoveHealthCondition', {
+					BodyPartGroup = "WholeHead",
+					HealthCond = "NA_tinnitus",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 20000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+			},
+			Text = T(555080682290, --[[ModItemStoryBit NA_draka_exp_3 Text]] "Well the Draka where very pushy and wanted to be next to the crystals.\nAnd the constant VERY loud booms got too much for me quickly.\n\nThe dang crystals are wedged into the ground, and have some weird cable-like roots.\n\nI wasn't able to collect many, but I have some I am bringing back.\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\n3 Energy Crystals gained.\nColonist will have hearing issues for a long time.\n</em>"),
+			Title = T(589916505702, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+			Weight = 20,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(112912582675, --[[ModItemStoryBit NA_draka_exp_3 Text]] "Hunt the blue Draka"),
+			param_bindings = false,
+			unique_id = 19,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 5,
+					Condition = ">=",
+					Skill = "Combat",
+					param_bindings = false,
+				}),
+			},
+			Text = T(782709241405, --[[ModItemStoryBit NA_draka_exp_3 Text]] "Whelp, blue Draka are a bit sturdier than others.\nBut not enough to stop me!\n\nOnce I cracked it open, I saw that those same crystals are now an extra layer of their carapace!\nWhich leads me to believe that any blue Draka we come across may react to blunt force with the same booms as we saw....\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\n50 Energy Crystals gained.\n</em>"),
+			Title = T(546144602023, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "RawMeatInsect",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+				PlaceObj('AddRemoveHealthCondition', {
+					BodyPartGroup = "WholeHead",
+					HealthCond = "NA_tinnitus",
+					param_bindings = false,
+				}),
+			},
+			Text = T(822048440399, --[[ModItemStoryBit NA_draka_exp_3 Text]] "The Draka and I fought, and everytime I landed a blow I was met with a sonic boom....\nIt felt like I was killing myself, and would, before Draka would die.\n\nThankfully I shattered it's carapace; and that collapsed the beast.\nBut my reward was a very very loud boom.....\n\nI can't hear anything right now, but I am bringing home my kill!\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\n50 Energy Crystals gained.\n50 Raw Insect Meat gained.\nColonist will have hearing issues for a long time.\n</em>"),
+			Title = T(498827975501, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+			Weight = 20,
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_draka",
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_draka",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "EnergyCrystals",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 50000,
+					Resource = "RawMeatInsect",
+					param_bindings = false,
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckOR', {
+					Conditions = {
+						PlaceObj('CheckSkillLevel', {
+							Amount = 4,
+							Condition = ">=",
+							Skill = "Construction",
+							param_bindings = false,
+						}),
+						PlaceObj('CheckSkillLevel', {
+							Amount = 4,
+							Condition = ">=",
+							Skill = "Intellectual",
+							param_bindings = false,
+						}),
+						PlaceObj('CheckSkillLevel', {
+							Amount = 4,
+							Condition = ">=",
+							Skill = "Farming",
+							param_bindings = false,
+						}),
+					},
+					param_bindings = false,
+				}),
+			},
+			Text = T(783274894667, --[[ModItemStoryBit NA_draka_exp_3 Text]] "I setup up a simple pit trap nearby.\nThe pit was deep, and I made sure I was a safe distance away.\nThe Draka didn't notice anything and walked right in!\n\nAs its body crumbled, a MASSIVE boom was let loose.\nSo don't worry that was me.\n\nI had to pull out each piece of the Draka, because the crystals inside of it literally exploded.\n\n<em>A local Draka nest has spawned.\nDraka nests will now spawn.\n50 Energy Crystals gained.\n50 Raw Insect Meat gained.</em>"),
+			Title = T(505147556720, --[[ModItemStoryBit NA_draka_exp_3 Title]] "[The Nests Awaken] Absorbing Draka"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitReply', {
+			Text = T(391503606620, --[[ModItemStoryBit NA_draka_exp_3 Text]] "Tame the Blue Draka"),
+			param_bindings = false,
+			unique_id = 20,
+		}),
+	}),
+	PlaceObj('ModItemTech', {
+		Description = T(960314702465, --[[ModItemTech draka_powder Description]] "The Draka seem to evolve in the presence of Energy Crystals.\nLet's see if we can learn some alchemical reactions Energy Crystals have with Chitin!\n\n<em>Researching this will grant massively reduced equipment degradation.</em>"),
+		DisplayName = T(958809385523, --[[ModItemTech draka_powder DisplayName]] "Draka Energy Crystal Symbiosis"),
+		LockState = "hidden",
+		MinSkillLevel = 1,
+		ResearchPoints = 30000,
+		group = "Breakthroughs",
+		id = "draka_powder",
+		save_in = "Mod/TGkJ3Tu",
+		tradable = false,
+		PlaceObj('AttachEffectsToLabel', {
+			Effects = {
+				PlaceObj('ModifyHuman', {
+					Id = "autoid10",
+					mul = 250,
+					prop = "WholeBodyDirtinessRate",
+				}),
+			},
+			Id = "autoid_TGkJ3Tu_S3XfcpQ",
+			Label = "Survivors",
+		}),
+	}),
+	PlaceObj('ModItemHealthCondition', {
+		AffectableBodyParts = {
+			PlaceObj('HealthConditionBodyParts', {
+				BodyPart = "All",
+				BodyPartGroup = "WholeHead",
+				param_bindings = false,
+			}),
+		},
+		ConsciousnessModifier = -30000,
+		Description = T(769054904540, --[[ModItemHealthCondition NA_tinnitus Description]] "Was next to a very loud sound, and has trouble concentrating and staying conscious.\nFades with time."),
+		DisplayName = T(413313530289, --[[ModItemHealthCondition NA_tinnitus DisplayName]] "Tinnitus"),
+		Expiration = true,
+		ExpirationRandom = 6720000,
+		ExpirationTime = 6720000,
+		HealthLoss = 15000,
+		PainModifier = 5000,
+		group = "Disease",
+		id = "NA_tinnitus",
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "New Content: Deathfly",
@@ -3270,7 +4444,7 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("DeathflyNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("DeathflyNestSpawned",obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"deathfly_nest")
@@ -3284,16 +4458,10 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "DeathflyNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_deathfly')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -3304,11 +4472,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(667168308905, --[[ModItemStoryBit new_nest_deathfly NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(787368822463, --[[ModItemStoryBit new_nest_deathfly NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_deathfly') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(663260679498, --[[ModItemStoryBit new_nest_deathfly Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(316659300035, --[[ModItemStoryBit new_nest_deathfly Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_deathfly",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -3318,6 +4492,7 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Desertum", "Saltu" ),
 		PrefabTags = {
 			deathfly_nest = true,
 		},
@@ -3334,6 +4509,7 @@ PlaceObj('ModItemFolder', {
 			}),
 		},
 		save_in = "Mod/TGkJ3Tu",
+		spawnable = false,
 		spawner_storybit = "new_nest_deathfly",
 		spore_buildings = "DeathflySporeDeposit",
 		unit_species = "species_dragonfly",
@@ -3415,32 +4591,29 @@ PlaceObj('ModItemFolder', {
 		'Tags', set( "deathfly_nest" ),
 	}),
 	PlaceObj('ModItemExpeditionPreset', {
-		DisableList = {
-			PlaceObj('Explanation', {
-				'Conditions', {
-					PlaceObj('CheckExpression', {
-						Expression = function (self, obj) return false end,
-					}),
-				},
-			}),
-		},
 		DisplayImage = "UI/Messages/Expeditions/exp_5_tall_stones",
 		Expiration = 4800000,
-		FoundByExplorationDisplayText = T(241929342418, --[[ModItemExpeditionPreset NA_Exped_Deathfly_Nest_3 FoundByExplorationDisplayText]] "Nest_Species_Savegame_Stats['DeathflyNest']['spawnflag'] = true"),
+		FoundByExploration = true,
+		FoundByExplorationDisplayText = "",
 		FoundByExplorationWeight = 30,
 		Icon = "UI/Icons/Expeditions/5_tall_stones",
-		Obsolete = true,
 		OneTime = true,
-		RelevantSkills = set( "Farming", "Healing" ),
+		RelevantSkills = set( "Combat", "Construction", "Farming", "Intellectual" ),
 		StoryBits = {
 			PlaceObj('ExpeditionStoryBitWeight', {
 				'StoryBit', "NA_deathfly_exp_1",
 			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "NA_deathfly_exp_2",
+			}),
+			PlaceObj('ExpeditionStoryBitWeight', {
+				'StoryBit', "NA_deathfly_exp_3",
+			}),
 		},
 		UILineColor = 4293083197,
-		description = T(234587525360, --[[ModItemExpeditionPreset NA_Exped_Deathfly_Nest_3 description]] "A thick column of smoke is rising from this area."),
-		display_name = T(650882215927, --[[ModItemExpeditionPreset NA_Exped_Deathfly_Nest_3 display_name]] "Thick smoke"),
-		id = "NA_Exped_Deathfly_Nest_3",
+		description = T(234587525360, --[[ModItemExpeditionPreset NA_Exped_Deathfly_Nest description]] "A thick column of smoke is rising from this area."),
+		display_name = T(650882215927, --[[ModItemExpeditionPreset NA_Exped_Deathfly_Nest display_name]] "[NA] Dark Thick Clouds"),
+		id = "NA_Exped_Deathfly_Nest",
 		mod_version_major = 3,
 		save_in = "Mod/TGkJ3Tu",
 	}),
@@ -3450,7 +4623,6 @@ PlaceObj('ModItemFolder', {
 		FxAction = "UINotificationExpedition",
 		Image = "Mod/TGkJ3Tu/PicsOritDidntHappen/DragonflySwarm.PNG",
 		NotificationText = T(160772523165, --[[ModItemStoryBit NA_deathfly_exp_1 NotificationText]] "Expedition complete: <ExplorationSiteName>"),
-		Obsolete = true,
 		Text = T(230111664251, --[[ModItemStoryBit NA_deathfly_exp_1 Text]] "Well good news there isn't a brush fire.\nBad news, it's a dust devil made by a swarm of Dragonfly's headed this way!\n\nSuddenly being in a very flammable, slow, and big vehicle isn't very appealing...\nWhat should I do?"),
 		Title = T(985850948102, --[[ModItemStoryBit NA_deathfly_exp_1 Title]] "[The Nests Awaken] Deathfly Swarm"),
 		comment = "Flying swarm attack",
@@ -3472,6 +4644,11 @@ PlaceObj('ModItemFolder', {
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
 				}),
 			},
 			Prerequisites = {
@@ -3503,6 +4680,16 @@ PlaceObj('ModItemFolder', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
 				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+				PlaceObj('NestingSpeciesAggressionChange', {
+					new_aggressive = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 			},
 			Prerequisites = {
 				PlaceObj('CheckSkillLevel', {
@@ -3512,6 +4699,7 @@ PlaceObj('ModItemFolder', {
 					param_bindings = false,
 				}),
 				PlaceObj('CheckExpression', {
+					EditorViewComment = "has ranged attack",
 					Expression = function (self, obj) return obj:HasRangedAttack() end,
 					param_bindings = false,
 				}),
@@ -3522,17 +4710,24 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('StoryBitOutcome', {
 			Effects = {
-				PlaceObj('AddRemoveTrait', {
-					Trait = "Dragonfly_watcher",
-					param_bindings = false,
-				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
 				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('GiveExpeditionRewardToSurvivor', {
 					Amount = 10000,
 					Resource = "ChefsSteak",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
 					param_bindings = false,
 				}),
 			},
@@ -3556,12 +4751,22 @@ PlaceObj('ModItemFolder', {
 					end,
 					param_bindings = false,
 				}),
+				PlaceObj('NestingSpeciesAggressionChange', {
+					new_aggressive = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
 				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 			},
-			Text = T(375208463852, --[[ModItemStoryBit NA_deathfly_exp_1 Text]] "<style TextNegative>MAYDAY MAYDAY WE ARE GOING DOWN.\nTHE DAMN DEATHFLYS PUT HOLES INTO THE BALLOON.</style>\n\nI don't have many places for a soft landing, let alone a landing zone without critters.....\nThis may be my last transmission.....\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\n<style TextNegative>\nDragonfly nests are now inherently hostile!\nColonist missing in action</style>"),
+			Text = T(375208463852, --[[ModItemStoryBit NA_deathfly_exp_1 Text]] "<style TextNegative>MAYDAY MAYDAY WE ARE GOING DOWN.\nTHE DAMN DEATHFLYS PUT HOLES INTO THE BALLOON.</style>\n\nI don't have many places for a soft landing, let alone a landing zone without critters.....\nThis may be my last transmission.....\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\nDragonfly nests are now inherently hostile!\nColonist missing in action</em>"),
 			Title = T(957136341347, --[[ModItemStoryBit NA_deathfly_exp_1 Title]] "[The Nests Awaken] Deathfly Swarm"),
 			Weight = 20,
 			param_bindings = false,
@@ -3585,6 +4790,11 @@ PlaceObj('ModItemFolder', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
 				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 			},
 			Text = T(879432358752, --[[ModItemStoryBit NA_deathfly_exp_1 Text]] "Well turns out Deathfly's are still naturally passive creatures.\nSo the balloon didn't pop and leave me falling to my death, so that's nice.\n\nIt was a roller coaster, as I was caught in the tornado they summoned.\nAfter what felt like an eternity, the entire balloon was flung unceremoniously away.\n\nI stabilized my ride, but was well off course.\nI'm heading home, and I will mark down any new spots of interest I find.\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\n3 new expedition sites discovered.\n</em>"),
 			Title = T(421797323522, --[[ModItemStoryBit NA_deathfly_exp_1 Title]] "[The Nests Awaken] Deathfly Swarm"),
@@ -3597,7 +4807,6 @@ PlaceObj('ModItemFolder', {
 		FxAction = "UINotificationExpedition",
 		Image = "Mod/TGkJ3Tu/PicsOritDidntHappen/DeathflyMatriarch.PNG",
 		NotificationText = T(169415572709, --[[ModItemStoryBit NA_deathfly_exp_2 NotificationText]] "Expedition complete: <ExplorationSiteName>"),
-		Obsolete = true,
 		Text = T(856899456860, --[[ModItemStoryBit NA_deathfly_exp_2 Text]] "Well the smoke was coming from a steam spewing cave.\nAs I got closer, a single gigantic Deathfly was laying inside.\n\nThere where dozens of eggs laid in weird protruding rocks.\nI can only assume this is a broodmother, preparing clutches to spread.\n\nI'm certain any movement I make towards the cave would result in the Deathfly to react defensively.\nWhat should I do?"),
 		Title = T(349702585332, --[[ModItemStoryBit NA_deathfly_exp_2 Title]] "[The Nests Awaken] Deathfly Matriarch Cave"),
 		comment = "Matriarch",
@@ -3612,8 +4821,19 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('StoryBitOutcome', {
 			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
 					param_bindings = false,
 				}),
 			},
@@ -3631,6 +4851,17 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('StoryBitOutcome', {
 			Effects = {
+				PlaceObj('RemoveLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "Deathfly_balloon_speed",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
@@ -3650,9 +4881,19 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('StoryBitOutcome', {
 			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesAggressionChange', {
+					new_aggressive = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
 				}),
 			},
 			Text = T(803153682592, --[[ModItemStoryBit NA_deathfly_exp_2 Text]] "The Matriarch did not appreciate my many many gestures of goodwill!\nStupid animals, unable to recognize tokens of friendship!\n\nI may or may not have sustained some acid burns, and based on the smaller Deathfly's I had to fight off to get back to the Balloon.... I'm not sure they will be friendly in the future.\nBut let the record show I tried!\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.</em>\n<style TextNegative>Dragonfly nests are now inherently hostile!</style>"),
@@ -3666,8 +4907,19 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('StoryBitOutcome', {
 			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
 					param_bindings = false,
 				}),
 			},
@@ -3685,9 +4937,30 @@ PlaceObj('ModItemFolder', {
 		}),
 		PlaceObj('StoryBitOutcome', {
 			Effects = {
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
+				}),
+				PlaceObj('ModifySkill', {
+					Id = "autoid_TGkJ3Tu_LUHNbmK",
+					Level = 1,
+					Skill = "Construction",
+					param_bindings = false,
+				}),
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 20000,
+					Resource = "RawMeatInsect",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesAggressionChange', {
+					new_aggressive = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
 				}),
 			},
 			Text = T(484092531577, --[[ModItemStoryBit NA_deathfly_exp_2 Text]] "I explored nearby, looking for a suitably large rock to roll towards the cave.\nThankfully, there was one nearby, and I got it rolling.\n\nBut instead of rolling past the cave and spooking them away.....\nIt rolled directly into the cave, and the Deathfly stood her ground.\n\nGood news, I'm coming back with a lot of meat.\nBad news, that cave is now closed for business.\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\nColonist gained Construction skill level.\nColonist gains moderate amount of meat.</em>\n<style TextNegative>Dragonfly nests are now inherently hostile!</em>"),
@@ -3704,6 +4977,24 @@ PlaceObj('ModItemFolder', {
 			Effects = {
 				PlaceObj('StoryBitActivate', {
 					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
+					Reason = "Expedition unlock",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+				PlaceObj('ModifySkill', {
+					Id = "autoid_TGkJ3Tu_JV7EFDb",
+					Level = 1,
+					Skill = "Construction",
 					param_bindings = false,
 				}),
 			},
@@ -3737,6 +5028,12 @@ PlaceObj('ModItemFolder', {
 					Id = "new_nest_deathfly",
 					param_bindings = false,
 				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "Deathfly_balloon_speed",
+					param_bindings = false,
+				}),
 			},
 			Text = T(263663659407, --[[ModItemStoryBit NA_deathfly_exp_2 Text]] "I ran up and started shouting and banging my chest.\nThis.... did not go over well.\nWith a blast from the Matriarchs wings, I was pushed back into the balloon!\nSome smaller Deathfly's then flew up and pushed the balloon farther and farther away!\n\nHonestly, I am grateful they only did this and didn't just attack.\nIt also gave me some ideas on how to make balloon travel even better....\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\nNew research available regarding expedition travel.</em>"),
 			Title = T(873436179274, --[[ModItemStoryBit NA_deathfly_exp_2 Title]] "[The Nests Awaken] Deathfly Matriarch Cave"),
@@ -3750,7 +5047,6 @@ PlaceObj('ModItemFolder', {
 		FxAction = "UINotificationExpedition",
 		Image = "Mod/TGkJ3Tu/PicsOritDidntHappen/brand_new_deathfly_nest.PNG",
 		NotificationText = T(312390709618, --[[ModItemStoryBit NA_deathfly_exp_3 NotificationText]] "Expedition complete: <ExplorationSiteName>"),
-		Obsolete = true,
 		Text = T(104094270601, --[[ModItemStoryBit NA_deathfly_exp_3 Text]] "Well the smoke was a small object being carried by a group of Deathfly's.\nThey where flying low to the ground, seemingly wandering.\nOne would occasionally break off from the pack, fly nearby, then return.\n\nAfter a half dozen break offs, the group start hovering above a flat clearing.\nAnd the one carrying the smoking... rock(?) just dropped it.\n\nLo and behold, the second that thing landed, a sheer rock cliff grew from seemingly nothing!\nAnd out of the cliff came crawling baby Deathflys!\n\nI MUST get a sample of this cliff, but it may be dangerous...."),
 		Title = T(394422715878, --[[ModItemStoryBit NA_deathfly_exp_3 Title]] "[The Nests Awaken] Deathfly Insta-cliff"),
 		comment = "It's a cliff in a box",
@@ -3764,6 +5060,24 @@ PlaceObj('ModItemFolder', {
 			unique_id = 1,
 		}),
 		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
+					Reason = "Expedition unlock",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+			},
 			Prerequisites = {
 				PlaceObj('CheckSkillLevel', {
 					Amount = 4,
@@ -3777,6 +5091,24 @@ PlaceObj('ModItemFolder', {
 			param_bindings = false,
 		}),
 		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
+					Reason = "Expedition unlock",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+			},
 			Prerequisites = {
 				PlaceObj('CheckSkillLevel', {
 					Amount = 4,
@@ -3790,6 +5122,39 @@ PlaceObj('ModItemFolder', {
 			param_bindings = false,
 		}),
 		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
+					Reason = "Expedition unlock",
+					param_bindings = false,
+				}),
+				PlaceObj('AddRemoveHealthCondition', {
+					HealthCond = "Dragonfly_AcidSpit",
+					HealthCondType = "Injury",
+					param_bindings = false,
+				}),
+				PlaceObj('AddRemoveHealthCondition', {
+					HealthCond = "Dragonfly_AcidSpit",
+					HealthCondType = "Injury",
+					param_bindings = false,
+				}),
+				PlaceObj('AddRemoveHealthCondition', {
+					HealthCond = "Dragonfly_AcidSpit",
+					HealthCondType = "Injury",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+			},
 			Text = T(711362572730, --[[ModItemStoryBit NA_deathfly_exp_3 Text]] "I took some of the food I had and left if nearby.\nBut a scouting Deathfly saw me right as I started to head to the nest...\n\nI didn't want to back out now, so I sprinted to the rock and carved a piece off.\nThe Deathflys of course did not take too kindly too this, and I'm a bit singed from their spit.\n\nThankfully once I sprinted off, they did not chase.\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\nA research has unlocked to learn about the Deathfly rock.\n</em>"),
 			Title = T(605175457632, --[[ModItemStoryBit NA_deathfly_exp_3 Title]] "[The Nests Awaken] Deathfly Insta-cliff"),
 			Weight = 20,
@@ -3801,6 +5166,24 @@ PlaceObj('ModItemFolder', {
 			unique_id = 3,
 		}),
 		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('SetLockedState', {
+					Class = "Tech",
+					Group = "Breakthroughs",
+					PresetId = "deathfly_construction",
+					Reason = "Expedition unlock",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+			},
 			Prerequisites = {
 				PlaceObj('CheckSkillLevel', {
 					Amount = 4,
@@ -3818,6 +5201,63 @@ PlaceObj('ModItemFolder', {
 			param_bindings = false,
 			unique_id = 4,
 		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 100000,
+					Resource = "RawMeatInsect",
+					param_bindings = false,
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckSkillLevel', {
+					Amount = 4,
+					Condition = ">=",
+					Skill = "Combat",
+					param_bindings = false,
+				}),
+			},
+			Text = T(168578301023, --[[ModItemStoryBit NA_deathfly_exp_3 Text]] "Well I left the rock be, and instead started to hunt the scouts the nest send out.\nThankfully my combat knowledge let me finish them quickly, and I did not alert the new nest.\n\nI'm coming back with a good bit of meat!\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\n100 Raw Insect Meat Gained</em>"),
+			Title = T(827160758095, --[[ModItemStoryBit NA_deathfly_exp_3 Title]] "[The Nests Awaken] Deathfly Insta-cliff"),
+			param_bindings = false,
+		}),
+		PlaceObj('StoryBitOutcome', {
+			Effects = {
+				PlaceObj('GiveExpeditionRewardToSurvivor', {
+					Amount = 100000,
+					Resource = "RawMeatInsect",
+					param_bindings = false,
+				}),
+				PlaceObj('StoryBitActivate', {
+					Id = "new_nest_deathfly",
+					param_bindings = false,
+				}),
+				PlaceObj('NestingSpeciesSpawnableChange', {
+					new_spawnable = true,
+					param_bindings = false,
+					species = "nesting_deathfly",
+				}),
+			},
+			Prerequisites = {
+				PlaceObj('CheckExpression', {
+					EditorViewComment = "has ranged attack",
+					Expression = function (self, obj) return obj:HasRangedAttack() end,
+					param_bindings = false,
+				}),
+			},
+			Text = T(772301611103, --[[ModItemStoryBit NA_deathfly_exp_3 Text]] "Well I left the rock be, and instead started to hunt the scouts the nest send out.\nMy weapons let me easily pick off the stragglers when they were not expecting it.\nSo the nest was now alerted\n\nI'm coming back with a good bit of meat!\n\n<em>A local dragonfly nest has spawned.\nDragonfly nests will now spawn.\n100 Raw Insect Meat Gained</em>"),
+			Title = T(560984427620, --[[ModItemStoryBit NA_deathfly_exp_3 Title]] "[The Nests Awaken] Deathfly Insta-cliff"),
+			param_bindings = false,
+		}),
 	}),
 	PlaceObj('ModItemTrait', {
 		Description = T(948055913191, --[[ModItemTrait Dragonfly_watcher Description]] "Having survived a close ordeal with a mega-Scissorhands, this colonist has a +30% chance to dodge attacks in melee combat!"),
@@ -3833,6 +5273,66 @@ PlaceObj('ModItemFolder', {
 					else
 						return hit_chance
 					end
+				end,
+			}),
+		},
+	}),
+	PlaceObj('ModItemTech', {
+		Description = T(334510904470, --[[ModItemTech Deathfly_balloon_speed Description]] "Deathfly's \n\n<style TechSubtitleBlue>Unlocks</style>\n<tabulator><em>Halves the fuel consumed by Hot air balloons during expeditions</em>"),
+		DisplayName = T(656724038380, --[[ModItemTech Deathfly_balloon_speed DisplayName]] "Balloon optimization"),
+		Icon = "UI/Icons/Research/hot_air_balloon_optimization",
+		LockState = "hidden",
+		OnTechResearched = function (self, player)
+			MapForEach(true,'Human',function(human)
+				unit:SetTrait("NA_BetterBalloons",true,false)
+			end)
+		end,
+		ResearchPoints = 144000,
+		SortKey = 204,
+		TradePrerequisites = {
+			PlaceObj('CheckTech', {
+				Tech = "LongDistanceTravel",
+			}),
+		},
+		group = "Breakthroughs",
+		id = "Deathfly_balloon_speed",
+		money_value = 250000000,
+		msg_reactions = {
+			PlaceObj('MsgReaction', {
+				Event = "HumanInit",
+				Handler = function (self, unit)
+					if UIPlayer.research_center:IsTechResearched(self.id) then
+						unit:SetTrait("NA_BetterBalloons",true,false)
+					end
+				end,
+			}),
+		},
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemTech', {
+		BuildMenuCategoryHighlights = {
+			"Structures",
+		},
+		Description = T(120739504039, --[[ModItemTech deathfly_construction Description]] "Now that we have a rock sample, we can investigate how these Deathfly rocks are able to grow into cliffs like popcorn!\nLet's make sure we focus on how this rock can help our construction efforts.\n\n<style TechSubtitleBlue>Unlocks</style>\n<tabulator><em>Buildings take 50% reduced time to build.</em>"),
+		DisplayName = T(122173791785, --[[ModItemTech deathfly_construction DisplayName]] "Deathfly Cliff-In-A-Box"),
+		Icon = "UI/Icons/Research/basic_architecture",
+		LockState = "hidden",
+		ResearchPoints = 48000,
+		SortKey = 35,
+		group = "Breakthroughs",
+		id = "deathfly_construction",
+		money_value = 50000000,
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemTrait', {
+		HiddenTrait = true,
+		id = "NA_BetterBalloons",
+		save_in = "Mod/TGkJ3Tu",
+		unit_reactions = {
+			PlaceObj('UnitReaction', {
+				Event = "TravelToExpeditionSite",
+				Handler = function (self, target, travel_time, balloon)
+					return MulDivRound(travel_time,1,2)
 				end,
 			}),
 		},
@@ -3941,7 +5441,8 @@ PlaceObj('ModItemFolder', {
 			return self:ResolveTarget()
 		end,
 		PostSpawn = function (self, obj, target, context)
-			AddGameNotification("ConsortiumNestSpawned", nil, nil, {obj})
+			NotificationObjAdd("ConsortiumNestSpawned", obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"ConsortiumNest")
@@ -3955,16 +5456,10 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "ConsortiumNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_consortium')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -3975,11 +5470,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(395839683430, --[[ModItemStoryBit new_nest_consortium NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(615713043810, --[[ModItemStoryBit new_nest_consortium NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_consortium') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(485076708155, --[[ModItemStoryBit new_nest_consortium Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(992773234973, --[[ModItemStoryBit new_nest_consortium Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_consortium",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -4099,6 +5600,7 @@ PlaceObj('ModItemFolder', {
 				Expression = function (self, obj) return Is_DLC_Present() end,
 			}),
 		},
+		RelevantSkills = set( "Combat", "Crafting", "Farming", "Physical" ),
 		StoryBits = {
 			PlaceObj('ExpeditionStoryBitWeight', {
 				'StoryBit', "Robot_Degraded_Prefab",
@@ -4112,7 +5614,7 @@ PlaceObj('ModItemFolder', {
 		},
 		UILineColor = 4293083197,
 		description = T(449459407683, --[[ModItemExpeditionPreset NA_Exped_Robot_Nest description]] "An escape pod with flashing hazard lights landed nearby!"),
-		display_name = T(307155733989, --[[ModItemExpeditionPreset NA_Exped_Robot_Nest display_name]] "An escape pod!"),
+		display_name = T(307155733989, --[[ModItemExpeditionPreset NA_Exped_Robot_Nest display_name]] "[NA] An escape pod!"),
 		id = "NA_Exped_Robot_Nest",
 		mod_version_major = 1,
 		save_in = "Mod/TGkJ3Tu",
@@ -4529,8 +6031,9 @@ PlaceObj('ModItemFolder', {
 		FindSpawnLoc = function (self, spawn_class, target)
 			return self:ResolveTarget()
 		end,
-		PostSpawn = function (self, obj, target)
-			AddGameNotification("InsectNestSpawned", nil, nil, {obj})
+		PostSpawn = function (self, obj, target, context)
+			NotificationObjAdd("InsectNestSpawned", obj)
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,'ShriekerNest')
@@ -4538,22 +6041,16 @@ PlaceObj('ModItemFolder', {
 		SpawnTimeLimit = false,
 		SurvivorDistMin = 250000,
 		TargetClass = "FallingDebrisMarker",
-		TargetFilter = function (obj) return 0 == MapCount(obj, obj.MaxPrefabRadius, "ScavengeableDebris", "FallingDebris", "Building", "Human", "TerritorialNest") end,
+		TargetFilter = function (obj) return 0 == MapCount(obj,  50 * guim, "ScavengeableDebris", "FallingDebris", "Building", "Human", "TerritorialNest") end,
 		comment = "Overriding of base\nNote to self: SpawnNestInsideMap takes the prefab tag, not nest class or species name",
 		id = "ShriekerNest",
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "ShriekerNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_shriekers')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -4564,11 +6061,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(728880909304, --[[ModItemStoryBit new_nest_shrieker NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(528830908123, --[[ModItemStoryBit new_nest_shrieker NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_shriekers') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(480862517656, --[[ModItemStoryBit new_nest_shrieker Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(744697671524, --[[ModItemStoryBit new_nest_shrieker Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_shrieker",
 		max_reply_id = 2,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -4578,6 +6081,7 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Desertum", "Saltu", "Sobrius" ),
 		PrefabTags = {
 			shrieker_fall = true,
 		},
@@ -4638,7 +6142,7 @@ PlaceObj('ModItemFolder', {
 		},
 		UILineColor = 4293083197,
 		description = T(219489814974, --[[ModItemExpeditionPreset NA_Exped_Shrieker_Nest description]] "A meteorite fell in this area."),
-		display_name = T(769211153498, --[[ModItemExpeditionPreset NA_Exped_Shrieker_Nest display_name]] "A shooting star"),
+		display_name = T(769211153498, --[[ModItemExpeditionPreset NA_Exped_Shrieker_Nest display_name]] "[NA] A shooting star"),
 		id = "NA_Exped_Shrieker_Nest",
 		save_in = "Mod/TGkJ3Tu",
 	}),
@@ -5790,8 +7294,9 @@ PlaceObj('ModItemFolder', {
 		FindSpawnLoc = function (self, spawn_class, target)
 			return self:ResolveTarget()
 		end,
-		PostSpawn = function (self, obj, target)
+		PostSpawn = function (self, obj, target, context)
 			AddGameNotification("InsectNestSpawned", nil, nil, {obj})
+			Msg('NANewNest',obj)
 		end,
 		Spawn = function (self, target, spawn_class)
 			return SpawnNestInsideMap(target,nil,"ScissorhandsNest")
@@ -5799,22 +7304,16 @@ PlaceObj('ModItemFolder', {
 		SpawnTimeLimit = false,
 		SurvivorDistMin = 250000,
 		TargetClass = "FallingDebrisMarker",
-		TargetFilter = function (obj) return 0 == MapCount(obj, obj.MaxPrefabRadius, "ScavengeableDebris", "FallingDebris", "Building", "Human", "TerritorialNest") end,
+		TargetFilter = function (obj) return 0 == MapCount(obj,  50 * guim, "ScavengeableDebris", "FallingDebris", "Building", "Human", "TerritorialNest") end,
 		group = "StoryBits",
 		id = "ScissorhandNest",
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemStoryBit', {
-		Category = "Tick",
+		Category = "Exploration",
 		Effects = {
 			PlaceObj('ActivateSpawnDef', {
 				SpawnDefId = "ScissorhandNest",
-				param_bindings = false,
-			}),
-			PlaceObj('ExecuteCode', {
-				Code = function (self, obj)
-					mark_spawned_nest('nesting_scissorhands')
-				end,
 				param_bindings = false,
 			}),
 		},
@@ -5825,11 +7324,17 @@ PlaceObj('ModItemFolder', {
 		NotificationText = T(493683430303, --[[ModItemStoryBit new_nest_scissorhand NotificationText]] "A meteor is landing nearby"),
 		NotificationTitle = T(421352706613, --[[ModItemStoryBit new_nest_scissorhand NotificationTitle]] "A meteor is landing nearby"),
 		OneTime = false,
+		Prerequisites = {
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return Can_spawn_nest('nesting_scissorhands') end,
+				param_bindings = false,
+			}),
+		},
 		SelectObject = false,
 		Sets = set( "Negative" ),
 		Text = T(150518945986, --[[ModItemStoryBit new_nest_scissorhand Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
 		Title = T(206941887720, --[[ModItemStoryBit new_nest_scissorhand Title]] "A meteor is landing nearby"),
-		group = "Default",
+		group = "Expedition_FollowUP",
 		id = "new_nest_scissorhand",
 		max_reply_id = 3,
 		qa_info = PlaceObj('PresetQAInfo', {
@@ -5839,6 +7344,7 @@ PlaceObj('ModItemFolder', {
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	PlaceObj('ModItemNestingSpeciesPreset', {
+		NaturalInRegions = set( "Desertum", "Saltu" ),
 		PrefabTags = {
 			scissorhands_nest = true,
 		},
@@ -5957,6 +7463,7 @@ PlaceObj('ModItemFolder', {
 				},
 			}),
 		},
+		RelevantSkills = set( "Combat", "Construction", "Farming" ),
 		StoryBits = {
 			PlaceObj('ExpeditionStoryBitWeight', {
 				'StoryBit', "Scissorhand_Mating_event",
@@ -5969,7 +7476,8 @@ PlaceObj('ModItemFolder', {
 			}),
 		},
 		UILineColor = 4293083197,
-		description = T(159309559536, --[[ModItemExpeditionPreset NestAwaken_Exp_Scissorhand_Nest description]] "We have triangulated localized seismic activity to a nearby tropical region."),
+		description = T(159309559536, --[[ModItemExpeditionPreset NestAwaken_Exp_Scissorhand_Nest description]] "We have observed odd cylindrical structures near this area.\n\nHigh farming, combat, or construction will most likely come in handy"),
+		display_name = T(953673906576, --[[ModItemExpeditionPreset NestAwaken_Exp_Scissorhand_Nest display_name]] "[NA] Odd Mud Structures"),
 		id = "NestAwaken_Exp_Scissorhand_Nest",
 		mod_version_major = 1,
 		save_in = "Mod/TGkJ3Tu",
@@ -6407,6 +7915,7 @@ PlaceObj('ModItemFolder', {
 		Description = T(221381325388, --[[ModItemTech scissor_ambush Description]] "A survivor watched how Scissorhands hunt, and the Scissorhands don't need to see their enemy to act. This lets them land hits right as the enemy walks into sight.\n\nLet's start practicing this!\n\n<em>Researching this will grant all colonists 1.2x times vision range and 20% added accuracy to attacks.</em>"),
 		DisplayName = T(383868277397, --[[ModItemTech scissor_ambush DisplayName]] "Ambush Fire"),
 		LockState = "hidden",
+		MinSkillLevel = 1,
 		ResearchPoints = 30000,
 		StartingBreakthrough = false,
 		group = "Breakthroughs",
@@ -6456,20 +7965,24 @@ PlaceObj('ModItemTrait', {
 			Reason = "Survived with help of horse to get back to base",
 		}),
 	},
+	Obsolete = true,
 	id = "NA_balloon_ejected_1",
 	save_in = "Mod/TGkJ3Tu",
 }),
 PlaceObj('ModItemTrait', {
+	Obsolete = true,
 	id = "NA_balloon_ejected_2",
 	save_in = "Mod/TGkJ3Tu",
 }),
 PlaceObj('ModItemTrait', {
+	Obsolete = true,
 	id = "NA_balloon_ejected_3",
 	save_in = "Mod/TGkJ3Tu",
 }),
 PlaceObj('ModItemTrait', {
 	Description = T(453061281043, --[[ModItemTrait NA_balloon_ejected_4 Description]] "Was left stranded and far away from the base, and bonded with an animal pair on a journey worthy of a Major Blockbuster Movie. Alas, the only ones who will hear this tale are us...<newline>Granted a tame-able animal, and a bond with it."),
 	DisplayName = T(118054580707, --[[ModItemTrait NA_balloon_ejected_4 DisplayName |gender-variants]] "Trauma Bonded"),
+	Obsolete = true,
 	OnAddTrait = function (self, unit)
 		unit:TraumaBond()
 	end,
@@ -6478,49 +7991,51 @@ PlaceObj('ModItemTrait', {
 }),
 PlaceObj('ModItemStoryBit', {
 	NotificationTitle = T(814693783701, --[[ModItemStoryBit NA_ExpeditionStranded NotificationTitle]] "A stranded expedition colonist has returned!"),
+	Obsolete = true,
 	Text = T(377731686815, --[[ModItemStoryBit NA_ExpeditionStranded Text]] "I... managed.... to make it back....\nI'm still far away from where I lay my head normally, but you can finally hear me!\nPlease help me make it the rest of the way, who knows what creatures are nearby and on red alert from my \n\n<em>This colonist is now back on the game map and are controllable again.\nThey now have a trait to commemorate their adventure... misadventure?</em>\n<c"),
 	Title = T(694245894653, --[[ModItemStoryBit NA_ExpeditionStranded Title]] "A lost colonist has managed to return safely"),
 	UseObjectImage = true,
 	id = "NA_ExpeditionStranded",
 	save_in = "Mod/TGkJ3Tu",
 }),
-PlaceObj('ModItemTech', {
-	Description = T(334510904470, --[[ModItemTech Deathfly_balloon_speed Description]] "People are using the hot air balloons inefficiently. Let's sketch up instructions how the fuel burner should be used and stick them in each balloon. With proper instructions people will use half of the currently required fuel.\n\n<style TechSubtitleBlue>Unlocks</style>\n<tabulator><em>Halves the fuel consumed by Hot air balloons during expeditions</em>"),
-	DisplayName = T(656724038380, --[[ModItemTech Deathfly_balloon_speed DisplayName]] "Balloon optimization"),
-	Icon = "UI/Icons/Research/hot_air_balloon_optimization",
-	LockPrerequisites = {
-		PlaceObj('CheckTech', {
-			Tech = "LongDistanceTravel",
-		}),
-	},
-	LockState = "hidden",
-	OnTechResearched = function (self, player)
-		for _, balloon in ipairs(player.labels.HotairBalloon) do
-			balloon:DropExcessFuel()
-			ObjModified(balloon)
-		end
-	end,
-	ResearchPoints = 144000,
-	SortKey = 204,
-	TradePrerequisites = {
-		PlaceObj('CheckTech', {
-			Tech = "LongDistanceTravel",
-		}),
-	},
-	id = "Deathfly_balloon_speed",
-	money_value = 250000000,
+PlaceObj('ModItemCode', {
+	'name', "NA_Msgs",
+	'CodeFileName', "Code/NA_Msgs.lua",
+}),
+PlaceObj('ModItemCode', {
+	'name', "NA_New_Pathing",
+	'CodeFileName', "Code/NA_New_Pathing.lua",
+}),
+PlaceObj('ModItemCooldownDef', {
+	MaxTime = 4320000,
+	TimeMax = 4320000,
+	TimeMin = 4320000,
+	TimeScale = "days",
+	id = "general_aggression",
 	save_in = "Mod/TGkJ3Tu",
-	PlaceObj('AttachEffectsToBuildings', {
-		Effects = {
-			PlaceObj('ModifyObject', {
-				Id = "HotairBalloonOptimization",
-				ModProperty = "fuel_amount",
-				Mul = 500,
-				ObjectClass = "HotairBalloon",
-			}),
-		},
-		Id = "HotairBalloonOptimization",
-		Label = "HotairBalloon",
-	}),
+}),
+PlaceObj('ModItemStoryBit', {
+	Category = "Midnight",
+	Effects = {
+		PlaceObj('ExecuteCode', {
+			Code = function (self, obj)
+				General_aggression_up()
+			end,
+			param_bindings = false,
+		}),
+	},
+	Enabled = true,
+	HasNotification = false,
+	HasPopup = false,
+	Trigger = "Midnight",
+	id = "general_aggression_controller",
+	save_in = "Mod/TGkJ3Tu",
+}),
+PlaceObj('ModItemStoryBit', {
+	NotificationTitle = T(504585406178, --[[ModItemStoryBit nests_aggression_up NotificationTitle]] "A nest type is now hostile to us!"),
+	SelectObject = false,
+	Text = T(335784094585, --[[ModItemStoryBit nests_aggression_up Text]] "<NestSpeciesAggression()>"),
+	Title = T(270620640598, --[[ModItemStoryBit nests_aggression_up Title]] "A nest type is now hostile to us!"),
+	id = "nests_aggression_up",
 }),
 }
