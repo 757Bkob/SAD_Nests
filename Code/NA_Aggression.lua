@@ -56,6 +56,27 @@ function Aggression_log_faction(input)
 	return to_return
 end
 
+function Get_species_added_aggro_steps(species_id)
+	local added_chance = 0
+	if Nest_Species_Savegame_Stats and Nest_Species_Savegame_Stats[species_id] and Nest_Species_Savegame_Stats[species_id]['added_aggro_chance'] then
+		added_chance = Nest_Species_Savegame_Stats[species_id]['added_aggro_chance']
+	end
+	return added_chance
+end
+
+function Reset_species_added_aggro_steps(species_id)
+	if Nest_Species_Savegame_Stats and Nest_Species_Savegame_Stats[species_id] and Nest_Species_Savegame_Stats[species_id]['added_aggro_chance'] then
+		Nest_Species_Savegame_Stats[species_id]['added_aggro_chance'] = 0
+	end
+end
+
+function Add_species_added_aggro_steps(species_id,count)
+	if Nest_Species_Savegame_Stats and Nest_Species_Savegame_Stats[species_id] and Nest_Species_Savegame_Stats[species_id]['added_aggro_chance'] then
+		local aggro = Nest_Species_Savegame_Stats[species_id]['added_aggro_chance']
+		Nest_Species_Savegame_Stats[species_id]['added_aggro_chance'] = aggro + count
+	end
+end
+
 -- Note to future me, the wierd_res_table is:
 -- { res = amount, res2 = amount2, .... }
 -- So we cannot loop through it, just check if any res that a nest species cares about is in the table
@@ -70,6 +91,12 @@ function Resource_aggression_check(unfinished_table, bench)
 		res_table = get_nest_res_table()
 	end
 	local recipe_res = table.keys(unfinished_table)
+	local species_aggro = {}
+	local species_names = table.keys(Nest_Species_Savegame_Stats)
+	for i=1,#species_names do
+		local name = species_names[i]
+		species_aggro[name] =  Get_species_added_aggro_steps(name)
+	end
 	--local scale = const.ResourceScale -- 1000 base
 	for _, res in ipairs(recipe_res) do
 		DebugPrint("Checking res: " .. res..'\n')
@@ -78,11 +105,25 @@ function Resource_aggression_check(unfinished_table, bench)
 			local consumed = unfinished_table[res]
 			for _, v in ipairs(res_table[res]) do
 				local roll = AsyncRand(100)
-				local aggression_roll = roll > DivRound(consumed * 100, v.chance)
+				local extra_chance = species_aggro[v.species]
+				local aggression_roll = roll > (DivRound(consumed * 100, v.chance)+extra_chance)
 				if consumed >= v.chance or aggression_roll then
 					DebugPrint("This species saw this and hated it: " .. v.species..'\n')
 					Aggression_up(v.species, bench)
+					species_aggro[v.species] = 0
+					Reset_species_added_aggro_steps(species_id)
 					aggroed[#aggroed + 1] = v.species
+				else
+					local special_diff_mod,to_add
+					local diff = Get_difficulty_offset()
+					if diff > 4 then
+						special_diff_mod = 2
+					else
+						special_diff_mod = 3
+					end
+					to_add = MulDivRound(consumed,1,special_diff_mod)
+					Add_species_added_aggro_steps(v.species,to_add)
+					species_aggro[v.species] = species_aggro[v.species] + to_add
 				end
 			end
 		end

@@ -71,6 +71,7 @@ function NA_create_runtime()
 			if not Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] and table.find(v['NaturalInRegions'],Region.id) then
 				Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = true
 			end
+			Nest_Species_Savegame_Stats[v.id]['added_aggro_chance'] = 0
 		end
 	end
 	if not NA_Aggression_up_logs then
