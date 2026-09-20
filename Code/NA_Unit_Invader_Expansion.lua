@@ -49,7 +49,7 @@ function InvaderBehaviourSupport:OnAssign(invader, end_time)
 	invader.supporting = true
 	invader.on_arrive = function(invader, target, progress)
 		if IsKindOf(target, "TerritorialNest") then
-			target:support_arrived()
+			target:support_arrived(invader)
 		end
 		RemoveAttachedUIToObject(invader, 'NestRolePermanent')
 		RemoveAttachedUIToObject(invader, 'NestRoleClose')

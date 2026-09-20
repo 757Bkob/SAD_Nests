@@ -147,7 +147,8 @@ function EnhancedTerritorialNest:Get_non_player_target()
 			for _,other_nests_enemy in ipairs(entries) do
 				local enemy_stats = nest.scouted[other_nests_enemy]
 				local already_known = table.find(target_list,other_nests_enemy)
-				if not already_known then
+				local outdated = enemy_stats['time'] + const.YearDuration < GameTime()
+				if not (already_known or outdated) then
 					local old_entry = nest.scouted[other_nests_enemy]['time']+const.YearDuration < GameTime()
 					if not old_entry then
 						target_list[#target_list+1] = other_nests_enemy
@@ -158,10 +159,11 @@ function EnhancedTerritorialNest:Get_non_player_target()
 	else
 		local entries = table.keys(self.scouted)
 		for _,other_nests_enemy in ipairs(entries) do
-			local enemy_stats = nest.scouted[other_nests_enemy]
+			local enemy_stats = self.scouted[other_nests_enemy]
 			local already_known = table.find(targets,other_nests_enemy)
-			if not already_known then
-				local old_entry = nest.scouted[other_nests_enemy]['time']+const.YearDuration < GameTime()
+			local outdated = enemy_stats['time'] + const.YearDuration < GameTime()
+			if not (already_known or outdated) then
+				local old_entry = self.scouted[other_nests_enemy]['time']+const.YearDuration < GameTime()
 				if not old_entry then
 					targets[#targets+1] = other_nests_enemy
 				end

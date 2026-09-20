@@ -67,10 +67,10 @@ function NA_create_runtime()
 			Nest_Species_Savegame_Stats[v.id]['aggressive'] = v.aggressive
 			Nest_Species_Savegame_Stats[v.id]['know_player'] = false
 			Nest_Species_Savegame_Stats[v.id]['attacked_by_others'] = {}
+			Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = v.spawnable
 			if not Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] and table.find(v['NaturalInRegions'],Region.id) then
 				Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = true
 			end
-			Nest_Species_Savegame_Stats[v.id]['spawn_allowed'] = v.spawnable
 		end
 	end
 	if not NA_Aggression_up_logs then
@@ -98,7 +98,7 @@ function Setup_nest_mod()
 					return nest:GetDist2D(center)
 				end
 			end,center)
-			closest:cheat_wake_up()
+			if closest then closest:cheat_wake_up() end
 		end
 	end)
 end
@@ -184,12 +184,6 @@ end
 
 --------------- SAVEGAME FIXUPS ---------------
 -- brute force method.... not ideal
-function SavegameFixups.NA_Disaster_clean()
-	if GameState.SolarEclipse then
-		DisasterPresets['SolarEclipse']:StopDisaster()
-	end
-end
-
 function SavegameFixups.NA_Disaster_clean()
 	if GameState.SolarEclipse then
 		DisasterPresets['SolarEclipse']:StopDisaster()
@@ -437,7 +431,7 @@ function Specific_Species_Allowed(species,def_only)
 	if not Presets.NestingSpeciesPreset.Default[species] then return end
 	if def_only then
 		local def = Presets.NestingSpeciesPreset.Default[species]
-		if not( def.spawnable or table.find(v['NaturalInRegions'],Region.id)) then return false end
+		if not( def.spawnable or table.find(def['NaturalInRegions'],Region.id)) then return false end
 	else
 		local real = Nest_Species_Savegame_Stats[species]
 		-- In case we trigger at the start of the game and
@@ -687,7 +681,7 @@ function Can_spawn_nest(species_id,ignore_cds)
 	local nest_class = _preset['nest_class']
 	local species_count = MapCount(true,nest_class)
 	local global_count = MapCount(true,'TerritorialNest')
-	if species_count > cap or global_count > global_cap then return false end
+	if species_count >= cap or global_count >= global_cap then return false end
 	if species_count == 0 and #Species_on_map() >= 6 then return false end
 	if not ignore_cds then
 		local cd = Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd']

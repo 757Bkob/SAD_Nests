@@ -119,11 +119,12 @@ function ConsortiumNest:change_nest_herd(force_evo)
 		self.attacks_to_evo = self.attacks_to_evo + 1
 		local removed = false
 		NA_log_nest_evolved(self)
+		local to_keep = {self.adult_class,self.hatchling_class,self.elder_class}
 		for _, unit in ipairs(self.nest_members) do
-			local class = unit.class
-			if not class == self.elder_class and not class == self.adult_class and not class == self.hatchling_class then
+			if not table.find(to_keep,unit.class) then
 				self:RemoveNestMember(unit)
-				removed = true
+				-- This will force spawn a new set of higher tier nests.
+				-- If Nests are left unnattended they can get quite large groups defending it
 			end
 		end
 		if removed then

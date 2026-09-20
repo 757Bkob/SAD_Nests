@@ -139,7 +139,7 @@ function Aggression_up(input, location)
 	DebugPrint("past the aggression check!"..'\n')
 	local count_total = MapCount("map", species_nest_name)
 	local count_awake = MapCount("map", species_nest_name, function(this_nest)
-		if this_nest.state == 'sleepy' then
+		if not (this_nest.state == 'sleepy') then
 			return true
 		end
 	end)

@@ -233,31 +233,21 @@ function Scout_chase_pos_finder(nest,full_unit_def)
 	table.append(players_stuff,GetValidSurvivorsOnMap())
 	local retries = 4096
 	local avg_spot = AveragePoint2D(players_stuff)
-	local max_dist_of_players_stuff = 0
-	local sum = 0
 	local pfclass = full_unit_def.pfclass
 	local nest_pos = terrain.FindPassable(nest,pfclass)
-	for _,thing in ipairs(players_stuff) do
-		local things_dist = thing:GetDist2D(avg_spot)
-		if things_dist > max_dist_of_players_stuff then
-			max_dist_of_players_stuff = things_dist
-		end
-		sum = sum + things_dist
-	end
 	local seed = InteractionRand(nil, "DailySpawn")
-	local avg = MulDivRound(sum,1,#players_stuff)
-	local mind_dist
+	local min_dist
 	local closest_obj
 	for _,obj in ipairs(players_stuff) do
 		local this_dist = nest:GetDist2D(obj)
-		if IsKindOf(obj,'Human') and ((not mind_dist) or (this_dist < min_dist)) then
-			mind_dist = this_dist
+		if IsKindOf(obj,'Human') and ((not min_dist) or (this_dist < min_dist)) then
+			min_dist = this_dist
 			closest_obj = obj
 		end
 	end
-	DebugPrint("This is the closest a players thing is to this nest: "..MulDivRound(mind_dist,1,guim)..'\n')
-	local nest_dist = MulDivRound(mind_dist,3,4)
-	local player_dist = MulDivRound(mind_dist,1,4)
+	DebugPrint("This is the closest a players thing is to this nest: "..MulDivRound(min_dist,1,guim)..'\n')
+	local nest_dist = MulDivRound(min_dist,3,4)
+	local player_dist = MulDivRound(min_dist,1,4)
 	DebugPrint("Selected pos needs to be at least this far away from the nest: " .. MulDivRound(nest_dist,1,guim)..'\n')
 	DebugPrint("Selected pos needs to be at least this close to the selected thing: "..MulDivRound(player_dist,1,guim)..'\n')
 	local pf_pos
@@ -281,7 +271,7 @@ function Scout_chase_pos_finder(nest,full_unit_def)
 	end
 	local search_center
 	--ConnectivityRandomTile(seed, what_needs_to_be_connected_too, center_of_search, max_dist_from_center, min_dist_from_center, my_pfclass, retries, filter)
-	if mind_dist > 200 * guim then
+	if min_dist > 200 * guim then
 		DebugPrint("I get to do this the easy way!"..'\n')
 		local point_between = Get_point_between_objects(nest,closest_obj,75)
 		search_center = point_between

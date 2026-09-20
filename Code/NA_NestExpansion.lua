@@ -319,8 +319,10 @@ function Convert_nest_into(nest_to_convert, other_species, delete_old_members)
 			DoneObject(member)
 		end
 	end
-	for _, spore in ipairs(spores or empty_tanl) do
-		DoneObject(spore)
+	if spores then
+		for _, spore in ipairs(spores) do
+			DoneObject(spore)
+		end
 	end
 	local def = g_Classes['FallingDebrisMarker']
 	local old_marker = MapFindNearest(nest_to_convert, true, 'TerritorialNestMarker')
@@ -522,9 +524,9 @@ function EnhancedTerritorialNest:change_nest_herd(force_evo)
 	self.elder_class = evo
 	-- remove any newly-invalid creatures from nest_creatures
 	local removed = false
+	local to_keep = {self.adult_class,self.hatchling_class,self.elder_class}
 	for _, unit in ipairs(self.nest_members) do
-		local class = unit.class
-		if not class == self.elder_class and not class == self.adult_class and not class == self.hatchling_class then
+		if not table.find(to_keep,unit.class) then
 			self:RemoveNestMember(unit)
 			-- This will force spawn a new set of higher tier nests.
 			-- If Nests are left unnattended they can get quite large groups defending it
@@ -929,7 +931,8 @@ function EnhancedTerritorialNest:support_arrived(allied_unit)
 		compare = allied_unit.id
 	end
 	--print("This unit is a tier: ",EE_get_tier(compare),' tier unit\n')
-	if EE_get_tier(compare) > my_best then
+	local approx_tier = EE_get_tier(compare)
+	if  approx_tier and approx_tier > my_best then
 		self.attacks_done = self.attacks_done + 1
 		if self.attacks_done > self.attacks_to_evo then
 			self:change_nest_herd(true)
@@ -1046,7 +1049,7 @@ function EnhancedTerritorialNest:growth_event()
 		print(self.handle .. " " .. self.class .. spawn_def.st..'\n')
 		if self.can_attack_player then
 			local atk_player = { fun = self.nest_attack_player, input = self.to_attack, st = 'Attacking player' }
-			print(self.handle .. " " .. self.class .. " I'm also going to: attack the player!"'\n')
+			print(self.handle .. " " .. self.class .. " I'm also going to: attack the player!"..'\n')
 			atk_player.fun(self)
 		end
 		return

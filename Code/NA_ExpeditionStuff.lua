@@ -44,9 +44,10 @@ DefineClass.NestingSpeciesAggressionChange = {
 
 function NestingSpeciesAggressionChange:__exec(obj, context)
 	if not Presets.NestingSpeciesPreset.Default[self.species] then return end
-	Presets.NestingSpeciesPreset.Default[self.species]['aggression'] = self.new_aggressive
+	if self.new_aggressive == Presets.NestingSpeciesPreset.Default[self.species]['aggressive'] then return end
+	Presets.NestingSpeciesPreset.Default[self.species]['aggressive'] = self.new_aggressive
 	if self.new_aggressive then
-		NA_Aggression_up_logs[NA_Aggression_up_logs+1]=self.species
+		NA_Aggression_up_logs[#NA_Aggression_up_logs+1]=self.species
 	end
 end
 
@@ -71,7 +72,7 @@ DefineClass.NestingSpeciesSpawnableChange = {
 
 function NestingSpeciesSpawnableChange:__exec(obj, context)
 	if not Presets.NestingSpeciesPreset.Default[self.species] then return end
-	if self.new_spawnable and Species_on_map() <= 5 then
+	if self.new_spawnable and #Species_on_map() <= 5 then
 		Presets.NestingSpeciesPreset.Default[self.species]['spawn_allowed'] = true
 	else
 		Presets.NestingSpeciesPreset.Default[self.species]['spawn_allowed'] = false
