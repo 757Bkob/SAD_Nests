@@ -45,7 +45,7 @@ DefineClass.NestingSpeciesAggressionChange = {
 function NestingSpeciesAggressionChange:__exec(obj, context)
 	if not Presets.NestingSpeciesPreset.Default[self.species] then return end
 	if self.new_aggressive == Presets.NestingSpeciesPreset.Default[self.species]['aggressive'] then return end
-	Presets.NestingSpeciesPreset.Default[self.species]['aggressive'] = self.new_aggressive
+	Nest_Species_Savegame_Stats[self.species]['aggressive'] = self.new_aggressive
 	if self.new_aggressive then
 		NA_Aggression_up_logs[#NA_Aggression_up_logs+1]=self.species
 	end

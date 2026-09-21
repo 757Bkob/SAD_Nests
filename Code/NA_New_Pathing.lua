@@ -57,7 +57,7 @@ function UnitInvader:FindValidScoutPoint_Dumb()
 	local pos = ConnectivityRandomTile(seed, my_pos, self.from_nest, max_away, min_away, my_pfclass, retries, filter)
 
 	if not pos then
-		print("Could not find another scoutable point!")
+		DebugPrint("Could not find another scoutable point!")
 		return false
 	end
 	return pos
@@ -142,7 +142,7 @@ function UnitInvader:FindValidPoint_NearHomeNest()
 	local pos = ConnectivityRandomTile(seed, my_pos, self.from_nest, max_away, min_away, my_pfclass, retries)
 
 	if not pos then
-		print("Could not find a point near my home nest?!?!!")
+		DebugPrint("Could not find a point near my home nest?!?!!")
 		assert(false)
 	end
 	return pos
@@ -240,9 +240,14 @@ function Scout_chase_pos_finder(nest,full_unit_def)
 	local closest_obj
 	for _,obj in ipairs(players_stuff) do
 		local this_dist = nest:GetDist2D(obj)
-		if IsKindOf(obj,'Human') and ((not min_dist) or (this_dist < min_dist)) then
-			min_dist = this_dist
-			closest_obj = obj
+		if IsKindOf(obj,'Human') then
+			if not min_dist then
+				min_dist = this_dist
+				closest_obj = obj
+			elseif (this_dist < min_dist) then
+				min_dist = this_dist
+				closest_obj = obj
+			end
 		end
 	end
 	DebugPrint("This is the closest a players thing is to this nest: "..MulDivRound(min_dist,1,guim)..'\n')
@@ -312,7 +317,7 @@ function Scout_chase_pos_finder(nest,full_unit_def)
 end
 
 function UnitInvader:CheckForNewBehaviors()
-	if self.pathing or self.pathing_to or self.scouting or self.wallbreaking then
+	if self.pathing or self.pathing_to or self.scouting or self.wallbreaking or self.supporting then
 		return true
 	end
 	return false
@@ -335,6 +340,8 @@ function UnitInvader:InvaderIdle()
 	DebugPrint("Checking what we as an invader should do!"..'\n')
 	if something_new then
 		local close_enough = self:IsCloser(self.pathing_to, self.pathing_proximity)
+		DebugPrint(close_enough)
+		DebugPrint(self.pathing)
 		if self.scouting and close_enough then
 			--print("Unit is scouting and is close enough to their curtrent point. Recording surroundings and rolling a new point!")
 			self:near_scout_point()
@@ -394,7 +401,7 @@ end
 function UnitInvader:CmdPassiveMove()
 	DebugPrint("Got told to move passively!"..'\n')
 	if not self.pathing_to then
-		print("No idea what we are trying to move too! Stopping moving/scouting behaviors!")
+		DebugPrint("No idea what we are trying to move too! Stopping moving/scouting behaviors!")
 		self.scouting = false
 		self.pathing = false
 		self.pathing_to = false
@@ -420,7 +427,7 @@ function UnitInvader:CmdPassiveMove()
 		-- prefer a tile that respects this unit's pfclass and collision
 		local closest_to_dest = terrain.FindPassableTile(closests_exact_pos, const.tfpPassClass, self)
 		if not closest_to_dest or not ConnectivityCheck(self, closest_to_dest) then
-			print("We cannot reach this class.... Doing something!")
+			DebugPrint("We cannot reach this class.... Doing something!")
 			if self.scouting and (not self.scout_retry or self.scout_retry == false) then
 				self.scout_retry = true
 				-- try and reroll once
@@ -460,8 +467,10 @@ function Scout_Detect(unit, self, detected_units)
 	end
 	if unit.player then
 		--print("I detected something owned by the player!")
-		self.player_found = true
-		NotificationObjAdd("UnitsWakeUp", obj)
+		self.found_player = true
+		NotificationObjRem("UnitsScouting", self)
+		NotificationObjAdd("NA_Scout_Special", self)
+		self:UpdateAttachedUI()
 	end
 end
 
@@ -511,7 +520,7 @@ function UnitInvader:Get_New_Scout_Point()
 	self.scouted_pos[#self.scouted_pos+1] = self.pathing_to
 	local new_pos = self:FindNextScoutingPoint()
 	if not new_pos then
-		print("Because I am unable to find other scoutable points, going back to the base!\n")
+		DebugPrint("Because I am unable to find other scoutable points, going back to the base!\n")
 		self.scouting = false
 		self.pathing = true
 		self.pathing_to = self:FindValidPoint_NearHomeNest()
@@ -530,9 +539,7 @@ end
 function UnitInvader:near_scout_point()
 	--print("Recording things around me!")
 	self:Get_New_Scout_Point()
-	if not self.map_hack then
-		self:detect_nearby()
-	end
+	self:detect_nearby()
 end
 
 function UnitNesting:ReportScoutingResult()
@@ -540,16 +547,16 @@ function UnitNesting:ReportScoutingResult()
 	if not nest then return end
 	local recalc_flag = false
 	local list_of_found = self.observed_objects
-	local player_found = self.player_found
-	if player_found then
-		print("Player was found while scouting!")
+	local found_player = self.found_player
+	if found_player then
+		DebugPrint("Player was found while scouting!")
 		if nest.smart_scouting then
 			if Nest_Species_Savegame_Stats[self.nest_species] then
 				Nest_Species_Savegame_Stats[self.nest_species]['know_player'] = true
 			end
 		end
 		if nest:IsAsleep() then
-			print("Had to wake up my home nest!")
+			DebugPrint("Had to wake up my home nest!")
 			DebugPrint("Waking up my nest because of this!\n")
 			nest:SwitchState('sleepy')
 			recalc_flag = true
@@ -568,21 +575,21 @@ function UnitNesting:ReportScoutingResult()
 		local allied
 		if IsKindOf(thing,'TerritorialNest') and nest.class == thing.class then
 			allied = true
-			print("Tried to report an allied nest!\n")
+			DebugPrint("Tried to report an allied nest!\n")
 		end
 		if not allied and not table.find(nest.scouted,thing) then
-			print("This nest was not known to our parent nest!\n")
+			DebugPrint("This nest was not known to our parent nest!\n")
 			nest.scouted[thing]={object=thing,time=GameTime()}
 			recalc_flag = true
 		elseif not allied and nest.scouted[thing]['time']+const.YearDuration > GameTime() then
-			print("This nest was known to us! Updating timestamp!\n")
+			DebugPrint("This nest was known to us! Updating timestamp!\n")
 			table.remove(nest.scouted,thing)
 			nest.scouted[thing]={object=thing,time=GameTime()}
 			recalc_flag = true
 		end
 	end
 	if recalc_flag then
-		print("We need the nests to recalculate attack vectors!\n")
+		DebugPrint("We need the nests to recalculate attack vectors!\n")
 		Msg('ScoutingReport',nest)
 	end
 end
@@ -598,7 +605,7 @@ function Debug_DrawSmartScouts(unit, n, duration)
 		unit:AddHealthCondition('scouting_sight_buff_animal','testing')
 	end
 	if not unit.FindValidScoutPoint_Smart then
-		print("Unit has no FindValidScoutPoint_Smart method")
+		DebugPrint("Unit has no FindValidScoutPoint_Smart method")
 		return
 	end
 	unit:ClearPath()
@@ -625,7 +632,7 @@ function Debug_DrawSmartScouts(unit, n, duration)
 	for i = 1, n do
 		local pos = unit:FindValidScoutPoint_Smart()
 		if not pos then
-			print("Unable to find another point after this many others!"..i..'\n')
+			DebugPrint("Unable to find another point after this many others!"..i..'\n')
 			break
 		end
 		local radius = unit.min_scout_distance or 50 * guim
@@ -636,8 +643,8 @@ function Debug_DrawSmartScouts(unit, n, duration)
 	end
 
 	-- restore originals
-	print("We have found "..#unit.observed_objects.." after scouting\n")
-	print("Did we find the player? "..tostring(unit.player_found)..'\n')
+	DebugPrint("We have found "..#unit.observed_objects.." after scouting\n")
+	DebugPrint("Did we find the player? "..tostring(unit.found_player)..'\n')
 	unit.scouted_pos = orig_scouted
 	unit.from_nest = orig_from_nest
 	unit:SetPos(og_pos)

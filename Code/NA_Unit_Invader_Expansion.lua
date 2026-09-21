@@ -57,19 +57,8 @@ function InvaderBehaviourSupport:OnAssign(invader, end_time)
 		invader:SetCommand("CmdDespawn")
 		return true
 	end
-	invader.pathing_proximity = self.ArrivalDistance or 50000
-	local my_nest_id = invader:GetNestClass()
-	invader.pathing_from = MapFindNearest(invader, true, my_nest_id)
-	-- Destination = nearest same-species nest that is closer to the survivors than the origin AND within ~60 degrees of
-	-- the origin's bearing from the survivor centre. The angular gate keeps support from walking across the player's
-	-- base to a ~180-degree-opposite nest. Mirrors EnhancedTerritorialNest:GetSupportTarget on the unit side.
-	local center = Get_center_of_survivors()
-	local from_bearing = invader.pathing_from and CalcOrientation(center, invader.pathing_from:GetPos())
-	invader.pathing_to = MapFindNearest(invader, true, my_nest_id, function(obj, from)
-		if obj == from or not obj:IsCloserToPlayer(from) then return end
-		if from_bearing and abs(AngleDiff(from_bearing, CalcOrientation(center, obj:GetPos()))) > 60 * 60 then return end
-		return true
-	end, invader.pathing_from)
+	invader.pathing_proximity = self.ArrivalDistance or 500100
+	invader.pathing_to = invader.from_nest.support_nest
 	NotificationObjAdd("UnitsSupporting", invader)
 	invader:UpdateAttachedUI()
 end
@@ -203,7 +192,7 @@ DefineClass.InvaderBehaviourNestScout = {
 --self:SetCommand("CmdForcedApproach", new_target, range)
 
 function InvaderBehaviourNestScout:OnAssign(invader, end_time)
-	print("Assigning scout behavior!\n")
+	DebugPrint("Assigning scout behavior!\n")
 	invader.CombatHostile = false
     invader.forced_aggression = false
     invader.forced_aggression_until = nil
@@ -220,7 +209,7 @@ function InvaderBehaviourNestScout:OnAssign(invader, end_time)
 	invader.min_scout_distance = self.distance_points
 	invader.looking_for = self.log_classes
 	invader.map_hack = self.map_hack
-	invader.player_found = false
+	invader.found_player = false
 	invader.pathing_proximity = 3000
 	NotificationObjAdd("UnitsScouting", invader)
 	-- grant a buff to all scouts, making them able to see past 30 meters
@@ -232,15 +221,15 @@ function InvaderBehaviourNestScout:OnAssign(invader, end_time)
 		end
 	end
 	if self.map_hack then
-		print("I got map hacks! Cheat finding everything!\n")
+		DebugPrint("I got map hacks! Cheat finding everything!\n")
 		for _,type in ipairs(self.log_classes) do
 			local objects_found = Cheat_scout_find_all(type)
 			for _,obj in ipairs(objects_found) do
 				table.insert_unique(invader.observed_objects,obj)
 			end
 		end
-		print("Objects found: "..tostring(invader.observed_objects)..'\n')
-		invader.player_found = Cheat_scout_find_player()
+		DebugPrint("Objects found: "..tostring(invader.observed_objects)..'\n')
+		invader.found_player = Cheat_scout_find_player()
 	end
 	-- need to do this last in case there is no scout-able point and we "reset" down to a move back to the nest
 	invader:Get_New_Scout_Point()

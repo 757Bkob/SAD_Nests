@@ -24,7 +24,7 @@ function Juno_Cancer(force)
 end
 
 function SpawnNestInsideMap(marker, seed, nest_type, danger_lvl)
-	print("Spawning a nest on the map!\n")
+	DebugPrint("Spawning a nest on the map!\n")
 	local pivot = {
 		ShriekerNest='nesting_shriekers',
 		ScissorhandsNest='nesting_scissorhands',
@@ -255,7 +255,7 @@ function NestDelayedInit(nest)
 	nest.spawned_on = GameTime()
 	-- adding this msg here because we need to complete init before other nests can do stuff based on this new nest....
 	Msg("NANewNest", nest,nest.nest_species)
-	print(nest.handle .. " " .. nest.class .. " done with init!\n")
+	DebugPrint(nest.handle .. " " .. nest.class .. " done with init!\n")
 end
 
 --~Presets.UnitSpeciesGroup.Default[Presets.NestingSpeciesPreset.Default[get_species_from_nest(SelectedObj.class)].unit_species]
@@ -597,7 +597,7 @@ function EnhancedTerritorialNest:set_new_max_hp()
 end
 
 function EnhancedTerritorialNest:SwitchState(new_state)
-	print(self.handle .. " " .. self.class .. " switching it's internal state!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " switching it's internal state!\n")
 	new_state = new_state or nil
 	local notif_level = Nest_Notifications
 	if not new_state or new_state == self.state or not self:is_player_known() then
@@ -806,7 +806,7 @@ function EnhancedTerritorialNest:OnDie(reason)
 		if IsValid(attacker) and attacker.player then
 			MapForEach(self, range, "TerritorialNest", function(nest, me)
 				if nest.nest_species == me.nest_species then
-					self:nest_support_closest(nest)
+					self:nest_support_closest()
 				end
 			end, self)
 		end
@@ -826,6 +826,7 @@ function EnhancedTerritorialNest:nest_attack_player()
 	spawn_def = spawn_def:CreateInstance(instance)
 	local t = spawn_def:ResolveTarget()
 	local atk_str = self:calculate_attack_strength('player')
+	DebugPrint(self.handle .. " " .. self.class .. ' attacking the player with a % score of: '.. tostring(atk_str) ..'\n')
 	spawn_def:ActivateSpawn(t, {}, atk_str)
 	self.attacks_done = self.attacks_done + 1
 	if self.attacks_done > self.attacks_to_evo then
@@ -845,11 +846,11 @@ function EnhancedTerritorialNest:nest_attack_non_player(enemy_nest)
 	instance.AdditionalClassList[#instance.AdditionalClassList + 1] = { self.hatchling_class, 50 }
 	spawn_def = spawn_def:CreateInstance(instance)
 	local t = spawn_def:ResolveTarget()
-	print(self.handle .. " " .. self.class .. " ACTIVATING SPAWN!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " ACTIVATING SPAWN!\n")
 	spawn_def:ActivateSpawn(t, {}, self:calculate_attack_strength(enemy_nest))
 end
 
-function EnhancedTerritorialNest:nest_support_closest(ally_nest)
+function EnhancedTerritorialNest:nest_support_closest()
 	DebugPrint(self.handle .. " " .. self.class .. " is sending support to the closest nest!\n")
 	local spawn_def = SpawnDefs['Support_same_species_passive']
 	local instance = {}
@@ -857,12 +858,8 @@ function EnhancedTerritorialNest:nest_support_closest(ally_nest)
 	instance.nest = self
 	instance.SpawnClass = self.adult_class
 	instance.AdditionalClassList = {}
-	instance.AdditionalClassList[#instance.AdditionalClassList + 1] = { self.hatchling_class, 50 }
 	spawn_def = spawn_def:CreateInstance(instance)
-	-- Support the specific in-sector ally chosen by GetSupportTarget: target IT so the reinforcement
-	-- spawns near the ally (and does not march across the player's base). Fall back to the SpawnDef's
-	-- own target resolution when called without an explicit ally.
-	local t = ally_nest or spawn_def:ResolveTarget()
+	local t = self.support_nest
 	spawn_def:ActivateSpawn(t, {}, 100)
 end
 
@@ -889,6 +886,7 @@ function EnhancedTerritorialNest:IsCloserToPlayer(other_nest)
 end
 
 function EnhancedTerritorialNest:support_arrived(allied_unit)
+	allied_unit = allied_unit or self.adult_class
 	if self.state == 'asleep' then
 		if not self.wake_up_alarms then
 			self.wake_up_alarms = 0
@@ -917,19 +915,7 @@ function EnhancedTerritorialNest:support_arrived(allied_unit)
 	local adult_tier = EE_get_tier(self.adult_class)
 	local elder_tier = EE_get_tier(self.elder_class)
 	local my_best = Max(hatchling_tier, adult_tier, elder_tier)
-	for _, defender in ipairs(self.nest_members) do
-		local d_tier = EE_get_tier(defender.class)
-		if d_tier > my_best then
-			my_best = d_tier
-		end
-	end
-	--print("Checking if this unit is stronger than my best! My best is: ",my_best,'\n')
-	local compare
-	if allied_unit.class then
-		compare = allied_unit.class
-	else
-		compare = allied_unit.id
-	end
+	local compare = allied_unit.class
 	--print("This unit is a tier: ",EE_get_tier(compare),' tier unit\n')
 	local approx_tier = EE_get_tier(compare)
 	if  approx_tier and approx_tier > my_best then
@@ -1002,7 +988,7 @@ function EnhancedTerritorialNest:cheat_wake_up()
 end
 
 function EnhancedTerritorialNest:growth_event()
-	print(self.handle .. " " .. self.class .. " getting to do something!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " getting to do something!\n")
 	self:UpdateNextAttackTime()
 	self:change_nest_herd()
 	local spawn_def
@@ -1017,11 +1003,11 @@ function EnhancedTerritorialNest:growth_event()
 		end
 		spawn_def = table.weighted_rand(spawn_def_selection, "weight")
 		spawn_def.fun(self)
-		print(self.handle .. " " .. self.class .. " I'm going to: " .. spawn_def.st..'\n')
+		DebugPrint(self.handle .. " " .. self.class .. " I'm going to: " .. spawn_def.st..'\n')
 		return
 	else
 		spawn_def_selection[#spawn_def_selection + 1] = { weight = 50, fun = self.deploy_scout, st = 'scouting' }
-		spawn_def_selection[#spawn_def_selection + 1] = { weight = 20, fun = self.mega_consume, st = 'mega consume' }
+		spawn_def_selection[#spawn_def_selection + 1] = { weight = 10, fun = self.mega_consume, st = 'mega consume' }
 		-- non-player target and this nest wants to attack
 		if self.to_attack and self:IsAggressive(self.to_attack) then
 			spawn_def_selection[#spawn_def_selection + 1] = { weight = 250, fun = self.nest_attack_non_player, input = self.to_attack, st = 'attacking nonplayer' }
@@ -1029,7 +1015,7 @@ function EnhancedTerritorialNest:growth_event()
 		-- allied nest closer to player
 		if self.support_nest then
 			-- except we are not the closest, and instead need to send units the closest nest
-			spawn_def_selection[#spawn_def_selection + 1] = { weight = 300, fun = self.nest_support_closest, input = self.support_nest, st = 'supporting ally' }
+			spawn_def_selection[#spawn_def_selection + 1] = { weight = 300, fun = self.nest_support_closest, st = 'supporting ally' }
 		--elseif self.can_attack_player then
 		end
 		-- nearby nest not yet awake
@@ -1037,19 +1023,19 @@ function EnhancedTerritorialNest:growth_event()
 			spawn_def_selection[#spawn_def_selection + 1] = { weight = 125, fun = self.alert_neighbor, input = self.wake_up_nest, st = 'Wake up call' }
 		end
 		DebugPrint(self.handle .. " " .. self.class ..  " I'm " ..self.state..'\n')
-		print(self.handle .. " " .. self.class .. " I can do: \n")
-		print(spawn_def_selection)
+		DebugPrint(self.handle .. " " .. self.class .. " I can do: \n")
+		DebugPrint(spawn_def_selection)
 		spawn_def = table.weighted_rand(spawn_def_selection, "weight")
-		print(self.handle .. " " .. self.class .. " I'm going to: " .. spawn_def.st..'\n')
+		DebugPrint(self.handle .. " " .. self.class .. " I'm going to: " .. spawn_def.st..'\n')
 		if spawn_def.input then
 			spawn_def.fun(self, spawn_def.input)
 		else
 			spawn_def.fun(self)
 		end
-		print(self.handle .. " " .. self.class .. spawn_def.st..'\n')
+		DebugPrint(self.handle .. " " .. self.class .. spawn_def.st..'\n')
 		if self.can_attack_player then
 			local atk_player = { fun = self.nest_attack_player, input = self.to_attack, st = 'Attacking player' }
-			print(self.handle .. " " .. self.class .. " I'm also going to: attack the player!"..'\n')
+			DebugPrint(self.handle .. " " .. self.class .. " I'm also going to: attack the player!"..'\n')
 			atk_player.fun(self)
 		end
 		return
@@ -1127,7 +1113,7 @@ end
 
 function Get_species_from_unit(unit_obj)
 	if unit_obj.SpeciesGroup then
-		print("Looking for the nesting species related to: ".. unit_obj.SpeciesGroup..'\n')
+		DebugPrint("Looking for the nesting species related to: ".. unit_obj.SpeciesGroup..'\n')
 		local entries = #Presets.NestingSpeciesPreset.Default
 		for i=1, entries do
 			local species = Presets.NestingSpeciesPreset.Default[i]
@@ -1208,7 +1194,7 @@ function UnitNesting:GetUIRole()
 		return T { "<image " .. scout_found_player .. " 1800><name>", name = name }
 	elseif self.scouting then
 		return T { "<image " .. scout .. " 1800><name>", name = name }
-	elseif self.pathing_to then
+	elseif self.pathing_to or self.supporting then
 		return T { "<image " .. support .. " 1800><name>", name = name }
 	elseif self.nest then
 		local image = defender

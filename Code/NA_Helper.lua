@@ -94,7 +94,7 @@ function Setup_nest_mod()
 		while to_wake_up > 0 do
 			to_wake_up = to_wake_up - 1
 			local center = Get_center_of_survivors()
-			local closest = MapGetFirst(true,'TerritorialNest',function(nest,center)
+			local closest = MapFindMin(true,'TerritorialNest',function(nest,center)
 				if nest:IsAsleep() then
 					return nest:GetDist2D(center)
 				end
@@ -403,7 +403,7 @@ function Turn_one_species_aggressive()
 end
 
 function General_aggression_up()
-	print('General agression triggered!\n')
+	DebugPrint('General agression triggered!\n')
 	local species_to_trigger = Get_difficulty_offset() >= 6 and 2 or 1
 	local on_map = Species_on_map()
 	local aggressive = {}
@@ -414,7 +414,7 @@ function General_aggression_up()
 			aggressive[#aggressive+1] = spec
 		end
 	end
-	local triggered = 1
+	local triggered = 0
 	if #aggressive < species_to_trigger then
 		aggressive[#aggressive+1] = Random_allowed_species(false,true)
 	end
@@ -423,7 +423,7 @@ function General_aggression_up()
 		Aggression_up(aggressive[triggered],nil)
 		triggered = triggered + 1
 	end
-	if AsyncRand(100)+1 > 3*Get_difficulty_offset() then
+	if AsyncRand(100)+1 < 3*Get_difficulty_offset() then
 		Turn_one_species_aggressive()
 	end
 end
@@ -661,11 +661,11 @@ function EnhancedTerritorialNest:Cheat_Find_all_enemies()
 	if not self.scouted then
 		self.scouted = {}
 	end
-	print("Looking for nests that are not: "..self.nest_species..'\n')
+	DebugPrint("Looking for nests that are not: "..self.nest_species..'\n')
 	MapForEach(true,'TerritorialNest',function(nest,me)
 		local my_species = me.nest_species
 		if not (nest.nest_species == my_species) then
-			print("Adding it to the list!\n")
+			DebugPrint("Adding it to the list!\n")
 			me.scouted[nest]={object=nest,time=GameTime()}
 		end
 	end,self)
@@ -733,13 +733,13 @@ end
 -- Removed this function from debug mode to test scouting / overrides needed for behaviors
 function UnitInvader:DbgPrintInvaderBehaviours()
 	if not self.invader_behaviours then
-		print("never had invader behaviours.\n")
+		DebugPrint("never had invader behaviours.\n")
 		return
 	end
 	if IsValidThread(self.invader_behaviours_thread) then
-		print("invader behaviours are running\n")
+		DebugPrint("invader behaviours are running\n")
 	else
-		print("invader behaviours aren't running\n")
+		DebugPrint("invader behaviours aren't running\n")
 	end
 	local previous = {}
 	local current, current_until
@@ -780,7 +780,7 @@ function UnitInvader:DbgPrintInvaderBehaviours()
 			table.insert(previous, "despawn")
 		end
 	elseif self.pathing then
-		print("new behavior detected!\n")
+		DebugPrint("new behavior detected!\n")
 		current = "passive pathing"
 		current_until = self.path_until
 		-- inject new checks above this stay_awake_until, as this is the catchall from teh base bevahior bool
@@ -805,7 +805,7 @@ function UnitInvader:DbgPrintInvaderBehaviours()
 		current_until = max_int
 	end
 	if next(previous) then
-		print("previous behaviours (in no particular order):\n")
+		DebugPrint("previous behaviours (in no particular order):\n")
 		for i, str in ipairs(previous) do
 			previous[i] = " - " .. str
 		end
@@ -813,12 +813,12 @@ function UnitInvader:DbgPrintInvaderBehaviours()
 	if current then
 		local until_str = (current_until == max_int) and "forever" or
 			("for " .. tostring(current_until / (const.HourDuration * 1.0)) .. " more hours")
-		print("current behaviour:", current, until_str,'\n')
+		DebugPrint("current behaviour:", current, until_str,'\n')
 	end
 	if next(self.invader_behaviours) then
-		print("future behaviours:\n")
+		DebugPrint("future behaviours:\n")
 		for i, behavior in ipairs(self.invader_behaviours) do
-			print("-", _InternalTranslate(behavior.EditorView, behavior),'\n')
+			DebugPrint("-", _InternalTranslate(behavior.EditorView, behavior),'\n')
 		end
 	end
 end

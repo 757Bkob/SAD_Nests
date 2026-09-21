@@ -111,7 +111,7 @@ function Resource_aggression_check(unfinished_table, bench)
 					DebugPrint("This species saw this and hated it: " .. v.species..'\n')
 					Aggression_up(v.species, bench)
 					species_aggro[v.species] = 0
-					Reset_species_added_aggro_steps(species_id)
+					Reset_species_added_aggro_steps(v.species)
 					aggroed[#aggroed + 1] = v.species
 				else
 					local special_diff_mod,to_add
@@ -218,10 +218,10 @@ function Aggression_up(input, location)
 	end
 	DebugPrint("Possible response options: "..tostring(choice)..'\n')
 	local option, _, __ = table.weighted_rand(choice, 'weight')
-	option = option.event
-	print("option picked: "..option.event..'\n')
+	local option_picked = option.event
+	DebugPrint("option picked: "..option.event..'\n')
 	local weakest_nest
-	if option == 'evo' or option == 'consume' then
+	if option_picked == 'evo' or option_picked == 'consume' then
 		local nests = MapGet("map", species_nest_name, function(this_nest)
 			if this_nest.state == 'asleep' then
 				return true
@@ -238,15 +238,15 @@ function Aggression_up(input, location)
 		if not weakest_nest then return end
 		DebugPrint("Weakest nest calculation was performed"..'\n')
 	end
-	if option == 'spawn' then
+	if option_picked == 'spawn' then
 		local sb = nest_species.spawner_storybit
 		ForceActivateStoryBit(sb)
-	elseif option == 'evo' then
+	elseif option_picked == 'evo' then
 		weakest_nest.attacks_done = weakest_nest.attacks_done + 1
 		if weakest_nest.attacks_to_evo == weakest_nest.attacks_done then
 			weakest_nest:change_nest_herd(true)
 		end
-	elseif option == 'wakeup' then
+	elseif option_picked == 'wakeup' then
 		local nest_picked
 		if location then
 			nest_picked = MapFindNearest(location, "map", species_nest_name, function(this_nest)
@@ -260,7 +260,7 @@ function Aggression_up(input, location)
 		if nest_picked then
 			nest_picked:deploy_scout()
 		end
-	elseif option == 'bank' then
+	elseif option_picked == 'bank' then
 		local species_banked_aggr = species_name .. '_banked_aggr'
 		if Nest_Species_Savegame_Stats[species_name] and Nest_Species_Savegame_Stats[species_name][species_banked_aggr] then
 			Nest_Species_Savegame_Stats[species_name][species_banked_aggr] = Nest_Species_Savegame_Stats[species_name][species_banked_aggr] + 5
@@ -269,11 +269,11 @@ function Aggression_up(input, location)
 			Nest_Species_Savegame_Stats[species_name] = Nest_Species_Savegame_Stats[species_name] or {}
 			Nest_Species_Savegame_Stats[species_name][species_banked_aggr] = 5
 		end
-	elseif option == 'consume' then
+	elseif option_picked == 'consume' then
 		for i = 1, Max(1, Get_difficulty_offset()) do
 			weakest_nest:consume_closest_node()
 		end
-	elseif option == 'unspotted_scout' then
+	elseif option_picked == 'unspotted_scout' then
 		local nest_index = AsyncRand(#count_prox_one)+1
 		local nest_to_trigger = count_prox_one[nest_index]
 		nest_to_trigger:Unspotted_Scout_mission()

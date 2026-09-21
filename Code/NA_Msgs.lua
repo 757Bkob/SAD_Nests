@@ -29,7 +29,7 @@ end
 
 function Thread_Update_Targets(nest)
 	CreateRealTimeThread(function(me)
-		print(me.handle .. " " .. me.class ..  " is refreshing targets!\n")
+		DebugPrint(me.handle .. " " .. me.class ..  " is refreshing targets!\n")
 		Sleep(5000)
 		me.support_nest = me:GetSupportTarget()
 		if not me.support_nest then
@@ -51,7 +51,7 @@ function Thread_Update_Targets(nest)
 		end
 		Sleep(5000)
 		me.wake_up_nest = me:ClosestSleepyNest()
-		print(me.handle .. " " .. me.class ..  " Done refreshing\n")
+		DebugPrint(me.handle .. " " .. me.class ..  " Done refreshing\n")
 	end,nest)
 end
 
@@ -98,17 +98,17 @@ function Nest_within_other_nest_arc(nest1,nest2)
 	--local dist_1 = nest1:GetDist2D(center)
 	local bearing_1 = MulDivTrunc(CalcOrientation(center, nest1), 1, 60)
 	local bearing_2 = MulDivTrunc(CalcOrientation(center, nest2), 1, 60)
-	print("Nest 1 is this degrees: "..bearing_1..'\n')
-	print("Nest 2 is this degrees:"..bearing_2..'\n')
+	DebugPrint("Nest 1 is this degrees: "..bearing_1..'\n')
+	DebugPrint("Nest 2 is this degrees:"..bearing_2..'\n')
 	if (abs(bearing_1 - bearing_2) % 360) < 120 then
-		print('these nests are within the same arc!\n')
+		DebugPrint('these nests are within the same arc!\n')
 	end
 	local dist_1 = nest1:GetDist2D(center)
 	local dist_2 = nest2:GetDist2D(center)
 	if dist_1 > dist_2 then
-		print("The second nest is the closest!\n")
+		DebugPrint("The second nest is the closest!\n")
 	else
-		print("The first nest is the winner!\n")
+		DebugPrint("The first nest is the winner!\n")
 	end
 end
 
@@ -171,7 +171,7 @@ function EnhancedTerritorialNest:Get_non_player_target()
 		end
 	end
 	local closest_enemy, closest_dist
-	print(#table.keys(targets))
+	DebugPrint(#table.keys(targets))
 	if table.keys(targets) == 0 then return false end
 	local to_pop = {}
 	for _,target in ipairs(targets) do
