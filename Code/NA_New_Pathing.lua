@@ -236,7 +236,7 @@ function Scout_chase_pos_finder(nest,full_unit_def)
 	local pfclass = full_unit_def.pfclass
 	local nest_pos = terrain.FindPassable(nest,pfclass)
 	local seed = InteractionRand(nil, "DailySpawn")
-	local min_dist
+	local min_dist = 15*guim
 	local closest_obj
 	for _,obj in ipairs(players_stuff) do
 		local this_dist = nest:GetDist2D(obj)
@@ -339,6 +339,12 @@ function UnitInvader:InvaderIdle()
 	end
 	DebugPrint("Checking what we as an invader should do!"..'\n')
 	if something_new then
+		if not (IsValid(self.pathing_to) and self.pathing_proximity and self.pathing_proximity > 0) then
+			DebugPrint(self.handle .. " " .. self.class .. " Is doing something new, but in an invalid state. Telling itself to despawn")
+			self:SetCommand("CmdDespawn")
+			self:Roam()
+			return true
+		end
 		local close_enough = self:IsCloser(self.pathing_to, self.pathing_proximity)
 		DebugPrint(close_enough)
 		DebugPrint(self.pathing)

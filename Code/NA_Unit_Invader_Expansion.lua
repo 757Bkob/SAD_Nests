@@ -128,6 +128,10 @@ function InvaderBehaviourPassiveMove:OnAssign(invader, end_time)
 	invader.pathing_proximity = self.proximity
 	if self.complex_targeting then
 		local target = self.targeting_function(self, invader, EventProgress)
+		if not target then
+			DebugPrint("Unit unable to find a valid target! Telling itself to despawn.")
+			invader:SetCommand("CmdDespawn")
+		end
 		invader.pathing_to = target
 	else
 		invader.pathing_to = MapFindNearest('map', invader, true, self.target_class)

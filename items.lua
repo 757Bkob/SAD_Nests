@@ -1232,388 +1232,6 @@ PlaceObj('ModItemFolder', {
 	'name', "Common Nest",
 	'NameColor', RGBA(255, 232, 45, 255),
 }, {
-	PlaceObj('ModItemHealthCondition', {
-		AffectableBodyParts = {
-			PlaceObj('HealthConditionBodyParts', {
-				param_bindings = false,
-			}),
-		},
-		Description = T(911023712614, --[[ModItemHealthCondition nest_attack_speed Description]] "This unit has been given faster movement to ensure that an attack hits."),
-		DisplayName = T(207697159669, --[[ModItemHealthCondition nest_attack_speed DisplayName]] "Nitrus Stim"),
-		FloatingTextType = "Icon only",
-		MovementModifier = 50000,
-		StackLimit = 5,
-		Type = "Buff",
-		UnitTags = set( "Animal" ),
-		id = "nest_attack_speed",
-		save_in = "Mod/TGkJ3Tu",
-		unit_reactions = {
-			PlaceObj('UnitReaction', {
-				Event = "OnObjUpdate",
-				Handler = function (self, target, time, update_interval)
-					decay_speed(target)
-				end,
-				param_bindings = false,
-			}),
-		},
-	}),
-	PlaceObj('ModItemRobotCondition', {
-		Description = T(232340131393, --[[ModItemRobotCondition nest_attack_speed_robot Description]] "A statistically significant amount of WD-40 has been applied to this units appendages."),
-		DisplayName = T(603190182564, --[[ModItemRobotCondition nest_attack_speed_robot DisplayName]] "Ni7rus Infus3d 4pp3nd4g3s"),
-		Modifiers = {
-			PlaceObj('ModifyRobot', {
-				Id = "autoid_TGkJ3Tu_cpAMuKn",
-				add = 50000,
-				param_bindings = false,
-				prop = "Movement",
-			}),
-		},
-		StackLimit = 5,
-		id = "nest_attack_speed_robot",
-		save_in = "Mod/TGkJ3Tu",
-		unit_reactions = {
-			PlaceObj('UnitReaction', {
-				Event = "OnObjUpdate",
-				Handler = function (self, target, time, update_interval)
-					decay_speed(target)
-				end,
-				param_bindings = false,
-			}),
-		},
-	}),
-	PlaceObj('ModItemRobotCondition', {
-		Description = T(177828090740, --[[ModItemRobotCondition scouting_sight_buff_robot Description]] "We are detecting increased power usage in the visual receptors of this unit.\nIt will be difficult to sneak past this clunker!"),
-		DisplayName = T(718554350451, --[[ModItemRobotCondition scouting_sight_buff_robot DisplayName]] "Enhanced Sight"),
-		OnAdd = function (self, owner, ...)
-			owner.old_sight_range = owner.SightRange
-			owner.SightRange = 30 * guim
-		end,
-		OnRemove = function (self, owner, ...)
-			owner.SightRange = owner.old_sight_range
-		end,
-		id = "scouting_sight_buff_robot",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemHealthCondition', {
-		AffectableBodyParts = {
-			PlaceObj('HealthConditionBodyParts', {
-				BodyPart = "All",
-				param_bindings = false,
-			}),
-		},
-		Description = T(113780200993, --[[ModItemHealthCondition scouting_sight_buff_animal Description]] "This units eyes are in the highest percentile.\nIt must have a purpose for them!"),
-		DisplayName = T(890372951801, --[[ModItemHealthCondition scouting_sight_buff_animal DisplayName]] "Enhanced Sight"),
-		FloatingTextType = "Display name",
-		OnAdd = function (self, owner, ...)
-			owner.old_sight_range = owner.SightRange
-			owner.SightRange = 30 * guim
-		end,
-		OnRemove = function (self, owner, ...)
-			owner.SightRange = owner.old_sight_range
-		end,
-		Type = "Buff",
-		id = "scouting_sight_buff_animal",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemSpawnDef', {
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			return nest_find_spawn_fake(self, spawn_class, target,context)
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj.CombatHostile = false
-			if IsKindOf(obj,'Robot') then
-				obj:SetInvader(true)
-			end
-			give_nest_speed_effect(obj,self.nest.proximity)
-		end,
-		SpawnClass = "Shrieker_Hatchling",
-		SpawnTimeLimit = false,
-		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		id = "nest_overflow",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemAnimalSpawnDef', {
-		Cond = function (self, target, context, progress)
-			if self.location then return true else return false end
-		end,
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			local def = spawn_class and g_Classes[spawn_class]
-			print('The input spawn_class was: ',spawn_class.class,' which resolved too: ', def)
-			print("The actual spawn class is: ",self:ResolveSpawnClass().class)
-			local center = self.location
-			print(center)
-			local pfclass = def.pfclass
-			local radius = self.radius
-			print(radius)
-			local pos = terrain.FindPassableTile(center, const.tfpPassClass, pfclass)
-			local target_retry = 4
-			for i=1,target_retry do
-				local x, y = GetRandomPlayablePos(pos, radius, guim, self.location:RandSeed("SpawnNestMember"), pfclass, def.radius)
-				if x then
-					print("Found a spot!")
-					print(point(x,y))
-					return point(x, y)
-				end
-			end
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj:SetInvader(true)
-			print("In mod editors post spawn!")
-			if Hope then
-				obj:Face(Hope)
-			end
-			Msg("SpawnedAnimalThreat", obj)
-		end,
-		SpawnClass = "LightHostileRobot_LVL1",
-		id = "single_spawn_around_loc",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemAnimalSpawnDef', {
-		Behaviours = {
-			PlaceObj('InvaderBehaviourSupport', {
-				'Duration', 0,
-				'ArrivalDistance', 5000,
-			}),
-		},
-		CheckConnectivity = true,
-		ClearArea = 256,
-		ClearRadius = 1000,
-		DistFromOthers = 1000,
-		EnabledInTutorial = true,
-		EnabledWithoutSurvivors = false,
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			return nest_find_attack_spawn(self,spawn_class, target, context)
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj.from_nest = self.location
-			if IsKindOf(obj,'Robot') then
-				obj:SetInvader(true)
-			end
-			obj.CombatHostile = false
-			obj.forced_aggression = false
-			obj.forced_aggression_until = nil
-		end,
-		SpawnAsGroup = true,
-		SpawnClass = "Scissorhands_T5",
-		SurvivorDistMax = -1000,
-		SurvivorSpawnDistMin = 75000,
-		TargetClass = "Human",
-		TargetDistMax = 150000,
-		TargetDistMin = 75000,
-		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		TargetStartPosOnMissingTarget = true,
-		group = "Attacks_Insects_NEW",
-		id = "Support_same_species_passive",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemAnimalSpawnDef', {
-		Behaviours = {
-			PlaceObj('InvaderBehaviourPassiveMove', {
-				'complex_targeting', true,
-				'targeting_function', function (self, invader, progress)
-					local nest_class = invader:GetNestClass()
-					local map = MapFindNearest(true, true, nest_class, function(nest)
-						if nest:IsAsleep() then
-							return true
-						end
-					end)
-					return map
-				end,
-				'on_arrival', function (invader, target, progress)
-					target:support_arrived()
-					RemoveAttachedUIToObject(invader, 'NestRolePermanent')
-					RemoveAttachedUIToObject(invader, 'NestRoleClose')
-					RemoveAttachedUIToObject(invader, 'NestRoleFar')
-					invader:SetCommand("CmdDespawn")
-					return true
-				end,
-				'proximity', 5000,
-			}),
-		},
-		CheckConnectivity = true,
-		ClearArea = 256,
-		ClearRadius = 1000,
-		DistFromOthers = 1000,
-		EnabledInTutorial = true,
-		EnabledWithoutSurvivors = false,
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			return nest_find_attack_spawn(self,spawn_class, target, context)
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj.from_nest = self.location
-			if IsKindOf(obj,'Robot') then
-				obj:SetInvader(true)
-			end
-			obj.CombatHostile = false
-			obj.forced_aggression = false
-			obj.forced_aggression_until = nil
-			NotificationObjAdd("UnitsSupporting", obj)
-		end,
-		SpawnAsGroup = true,
-		SpawnClass = "Scissorhands_T5",
-		SurvivorDistMax = -1000,
-		SurvivorSpawnDistMin = 75000,
-		TargetClass = "Human",
-		TargetDistMax = 150000,
-		TargetDistMin = 75000,
-		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		TargetStartPosOnMissingTarget = true,
-		group = "Attacks_Insects_NEW",
-		id = "Nest_wakeup_alarm_passive",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemAnimalSpawnDef', {
-		Behaviours = {
-			PlaceObj('InvaderBehaviourNestScout', {
-				'Duration', 960000,
-				'RandomDuration', 960000,
-				'NoSleep', false,
-				'log_classes', {
-					"TerritorialNest",
-				},
-				'distance_points', 15000,
-				'SearchLabels', {},
-			}),
-			PlaceObj('InvaderBehaviourPassiveMove', {
-				'Duration', 0,
-				'complex_targeting', true,
-				'targeting_function', function (self, invader, progress) return invader.from_nest end,
-				'on_arrival', function (invader, target, progress) invader:ReportScoutingResult()
-					invader:SetCommand("CmdDespawn")
-				return true end,
-			}),
-		},
-		CheckConnectivity = true,
-		ClearArea = 256,
-		ClearRadius = 1000,
-		DistFromOthers = 1000,
-		EnabledInTutorial = true,
-		EnabledWithoutSurvivors = false,
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			return nest_find_attack_spawn(self,spawn_class, target, context)
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj.from_nest = self.location
-			if IsKindOf(obj,'Robot') then
-				obj:SetInvader(true)
-			end
-			obj.CombatHostile = false
-			obj.forced_aggression = false
-			obj.forced_aggression_until = nil
-		end,
-		SpawnAsGroup = true,
-		SpawnClass = "Scissorhands_T5",
-		SurvivorDistMax = -1000,
-		SurvivorSpawnDistMin = 75000,
-		TargetClass = "Human",
-		TargetDistMax = 150000,
-		TargetDistMin = 75000,
-		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		TargetStartPosOnMissingTarget = true,
-		group = "Attacks_Insects_NEW",
-		id = "Nest_scout_passive",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemAnimalSpawnDef', {
-		Behaviours = {
-			PlaceObj('AnimalSpawnDefBehaviourIdle', {
-				'Duration', 160000,
-				'DurationMod', function (self, unit)
-					local diff = Get_difficulty_offset() 
-					if diff >= 4 then
-						return 0
-					else
-						return MulDivRound(100,1,diff)
-					end
-				end,
-			}),
-			PlaceObj('InvaderBehaviourPassiveMove', {
-				'Duration', 0,
-				'complex_targeting', true,
-				'targeting_function', function (self, invader, progress) return invader.from_nest end,
-				'on_arrival', function (invader, target, progress)
-					invader:ReportScoutingResult()
-					invader:SetCommand("CmdDespawn")
-					return true
-				end,
-			}),
-		},
-		CheckConnectivity = true,
-		ClearArea = 256,
-		ClearRadius = 1000,
-		DistFromOthers = 1000,
-		EnabledInTutorial = true,
-		EnabledWithoutSurvivors = false,
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			return Scout_chase_pos_finder(self.location,g_Classes[spawn_class])
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj.from_nest = self.location
-			if IsKindOf(obj,'Robot') then
-				obj:SetInvader(true)
-			end
-			obj.mission_scout = true
-			obj.found_player = true
-			obj.CombatHostile = false
-			obj.forced_aggression = false
-			obj.forced_aggression_until = nil
-		end,
-		SpawnAsGroup = true,
-		SpawnClass = "Scissorhands_T5",
-		SurvivorDistMax = -1000,
-		SurvivorSpawnDistMin = 75000,
-		TargetClass = "Human",
-		TargetDistMax = 150000,
-		TargetDistMin = 75000,
-		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		group = "Attacks_Insects_NEW",
-		id = "Nest_scout_emergency_mission",
-		save_in = "Mod/TGkJ3Tu",
-	}),
-	PlaceObj('ModItemAnimalSpawnDef', {
-		Behaviours = {
-			PlaceObj('InvaderBehaviourRoam', {
-				'Duration', 0,
-				'RoamRadius', 15000,
-				'RoamMinDist', 4500,
-				'RoamMaxDist', 9000,
-			}),
-			PlaceObj('InvaderBehaviourAggressive', {
-				'Duration', 0,
-			}),
-		},
-		CheckConnectivity = true,
-		ClearArea = 256,
-		ClearRadius = 1000,
-		CountMod = function (self, target, progress) return self:CalculateInvadersCountMod(self, progress) end,
-		DistFromOthers = 1000,
-		EnabledInTutorial = true,
-		EnabledWithoutSurvivors = false,
-		FindSpawnLoc = function (self, spawn_class, target, context)
-			return nest_find_attack_spawn(self,spawn_class, target, context)
-		end,
-		PostSpawn = function (self, obj, target, context)
-			obj.CombatHostile = true
-			obj.from_nest = self.location
-			if IsKindOf(obj,'Robot') then
-				obj:SetInvader(true)
-			end
-			give_nest_speed_effect(obj,self.nest.proximity)
-			Msg("SpawnedAnimalThreat", obj)
-		end,
-		SpawnAsGroup = true,
-		SpawnClass = "Skarabei_Manhunting",
-		SurvivorDistMax = -1000,
-		SurvivorSpawnDistMin = 75000,
-		TargetClass = "Human",
-		TargetDistMax = 150000,
-		TargetDistMin = 75000,
-		TargetFilter = function (obj) return not obj:IsVirtual() end,
-		TargetStartPosOnMissingTarget = true,
-		group = "Attacks_Insects_NEW",
-		id = "nest_attack",
-		save_in = "Mod/TGkJ3Tu",
-	}),
 	PlaceObj('ModItemMapDataPreset', {
 		AssetsRevision = 29397,
 		GameLogic = false,
@@ -1996,6 +1614,405 @@ PlaceObj('ModItemFolder', {
 		}),
 		save_in = "Mod/TGkJ3Tu",
 	}),
+	PlaceObj('ModItemHealthCondition', {
+		AffectableBodyParts = {
+			PlaceObj('HealthConditionBodyParts', {
+				param_bindings = false,
+			}),
+		},
+		Description = T(911023712614, --[[ModItemHealthCondition nest_attack_speed Description]] "This unit has been given faster movement to ensure that an attack hits."),
+		DisplayName = T(207697159669, --[[ModItemHealthCondition nest_attack_speed DisplayName]] "Nitrus Stim"),
+		FloatingTextType = "Icon only",
+		MovementModifier = 50000,
+		StackLimit = 5,
+		Type = "Buff",
+		UnitTags = set( "Animal" ),
+		id = "nest_attack_speed",
+		save_in = "Mod/TGkJ3Tu",
+		unit_reactions = {
+			PlaceObj('UnitReaction', {
+				Event = "OnObjUpdate",
+				Handler = function (self, target, time, update_interval)
+					decay_speed(target)
+				end,
+				param_bindings = false,
+			}),
+		},
+	}),
+	PlaceObj('ModItemRobotCondition', {
+		Description = T(232340131393, --[[ModItemRobotCondition nest_attack_speed_robot Description]] "A statistically significant amount of WD-40 has been applied to this units appendages."),
+		DisplayName = T(603190182564, --[[ModItemRobotCondition nest_attack_speed_robot DisplayName]] "Ni7rus Infus3d 4pp3nd4g3s"),
+		Modifiers = {
+			PlaceObj('ModifyRobot', {
+				Id = "autoid_TGkJ3Tu_cpAMuKn",
+				add = 50000,
+				param_bindings = false,
+				prop = "Movement",
+			}),
+		},
+		StackLimit = 5,
+		id = "nest_attack_speed_robot",
+		save_in = "Mod/TGkJ3Tu",
+		unit_reactions = {
+			PlaceObj('UnitReaction', {
+				Event = "OnObjUpdate",
+				Handler = function (self, target, time, update_interval)
+					decay_speed(target)
+				end,
+				param_bindings = false,
+			}),
+		},
+	}),
+	PlaceObj('ModItemRobotCondition', {
+		Description = T(177828090740, --[[ModItemRobotCondition scouting_sight_buff_robot Description]] "We are detecting increased power usage in the visual receptors of this unit.\nIt will be difficult to sneak past this clunker!"),
+		DisplayName = T(718554350451, --[[ModItemRobotCondition scouting_sight_buff_robot DisplayName]] "Enhanced Sight"),
+		OnAdd = function (self, owner, ...)
+			owner.old_sight_range = owner.SightRange
+			owner.SightRange = 30 * guim
+		end,
+		OnRemove = function (self, owner, ...)
+			owner.SightRange = owner.old_sight_range
+		end,
+		id = "scouting_sight_buff_robot",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemHealthCondition', {
+		AffectableBodyParts = {
+			PlaceObj('HealthConditionBodyParts', {
+				BodyPart = "All",
+				param_bindings = false,
+			}),
+		},
+		Description = T(113780200993, --[[ModItemHealthCondition scouting_sight_buff_animal Description]] "This units eyes are in the highest percentile.\nIt must have a purpose for them!"),
+		DisplayName = T(890372951801, --[[ModItemHealthCondition scouting_sight_buff_animal DisplayName]] "Enhanced Sight"),
+		FloatingTextType = "Display name",
+		OnAdd = function (self, owner, ...)
+			owner.old_sight_range = owner.SightRange
+			owner.SightRange = 30 * guim
+		end,
+		OnRemove = function (self, owner, ...)
+			owner.SightRange = owner.old_sight_range
+		end,
+		Type = "Buff",
+		id = "scouting_sight_buff_animal",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemAnimalSpawnDef', {
+		Cond = function (self, target, context, progress)
+			if self.location then return true else return false end
+		end,
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			local def = spawn_class and g_Classes[spawn_class]
+			print('The input spawn_class was: ',spawn_class.class,' which resolved too: ', def)
+			print("The actual spawn class is: ",self:ResolveSpawnClass().class)
+			local center = self.location
+			print(center)
+			local pfclass = def.pfclass
+			local radius = self.radius
+			print(radius)
+			local pos = terrain.FindPassableTile(center, const.tfpPassClass, pfclass)
+			local target_retry = 4
+			for i=1,target_retry do
+				local x, y = GetRandomPlayablePos(pos, radius, guim, self.location:RandSeed("SpawnNestMember"), pfclass, def.radius)
+				if x then
+					print("Found a spot!")
+					print(point(x,y))
+					return point(x, y)
+				end
+			end
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj:SetInvader(true)
+			print("In mod editors post spawn!")
+			if Hope then
+				obj:Face(Hope)
+			end
+			Msg("SpawnedAnimalThreat", obj)
+		end,
+		SpawnClass = "LightHostileRobot_LVL1",
+		id = "single_spawn_around_loc",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemAnimalSpawnDef', {
+		Behaviours = {
+			PlaceObj('InvaderBehaviourRoam', {
+				'Duration', 0,
+				'RoamRadius', 15000,
+				'RoamMinDist', 4500,
+				'RoamMaxDist', 9000,
+			}),
+			PlaceObj('InvaderBehaviourAggressive', {
+				'Duration', 0,
+			}),
+		},
+		CheckConnectivity = true,
+		ClearArea = 256,
+		ClearRadius = 1000,
+		CountMod = function (self, target, progress) return self:CalculateInvadersCountMod(self, progress) end,
+		DistFromOthers = 1000,
+		EnabledInTutorial = true,
+		EnabledWithoutSurvivors = false,
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			return nest_find_attack_spawn(self,spawn_class, target, context)
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj.from_nest = self.location
+			obj.CombatGroup = obj.from_nest.CombatGroup
+			obj.CombatHostile = true
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			give_nest_speed_effect(obj,self.nest.proximity)
+			Msg("SpawnedAnimalThreat", obj)
+		end,
+		SpawnAsGroup = true,
+		SpawnClass = "Skarabei_Manhunting",
+		SurvivorDistMax = -1000,
+		SurvivorSpawnDistMin = 75000,
+		TargetClass = "Human",
+		TargetDistMax = 150000,
+		TargetDistMin = 75000,
+		TargetFilter = function (obj) return not obj:IsVirtual() end,
+		TargetStartPosOnMissingTarget = true,
+		group = "Attacks_Insects_NEW",
+		id = "nest_attack",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemSpawnDef', {
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			return nest_find_spawn_fake(self, spawn_class, target,context)
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj.from_nest = self.location
+			obj.CombatGroup = obj.from_nest.CombatGroup
+			obj.CombatHostile = false
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			give_nest_speed_effect(obj,self.nest.proximity)
+		end,
+		SpawnClass = "Shrieker_Hatchling",
+		SpawnTimeLimit = false,
+		TargetFilter = function (obj) return not obj:IsVirtual() end,
+		id = "nest_overflow",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemAnimalSpawnDef', {
+		Behaviours = {
+			PlaceObj('AnimalSpawnDefBehaviourIdle', {
+				'Duration', 160000,
+				'DurationMod', function (self, unit)
+					local diff = Get_difficulty_offset() 
+					if diff >= 4 then
+						return 0
+					else
+						return MulDivRound(100,1,diff)
+					end
+				end,
+			}),
+			PlaceObj('InvaderBehaviourPassiveMove', {
+				'Duration', 0,
+				'complex_targeting', true,
+				'targeting_function', function (self, invader, progress) return invader.from_nest end,
+				'on_arrival', function (invader, target, progress) invader:ReportScoutingResult()
+					invader:SetCommand("CmdDespawn")
+				return true end,
+			}),
+		},
+		CheckConnectivity = true,
+		ClearArea = 256,
+		ClearRadius = 1000,
+		DistFromOthers = 1000,
+		EnabledInTutorial = true,
+		EnabledWithoutSurvivors = false,
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			return Scout_chase_pos_finder(self.location,g_Classes[spawn_class])
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj.from_nest = self.location
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.mission_scout = true
+			obj.found_player = true
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
+			give_nest_speed_effect(obj,self.nest.proximity)
+		end,
+		SpawnClass = "Skarabei_Manhunting",
+		SurvivorDistMax = -1000,
+		SurvivorSpawnDistMin = 75000,
+		TargetClass = "Human",
+		TargetDistMax = 150000,
+		TargetDistMin = 75000,
+		TargetFilter = function (obj) return not obj:IsVirtual() end,
+		TargetStartPosOnMissingTarget = true,
+		group = "Attacks_Insects_NEW",
+		id = "Nest_scout_emergency_mission",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemAnimalSpawnDef', {
+		Behaviours = {
+			PlaceObj('InvaderBehaviourPassiveMove', {
+				'Duration', 0,
+				'complex_targeting', true,
+				'targeting_function', function (self, invader, progress)
+					local nest_class = invader:GetNestClass()
+					local map = MapFindNearest(true, true, nest_class, function(nest)
+						if nest:IsAsleep() and not (invader.from_nest == nest) then
+							return true
+						end
+					end)
+					return map
+				end,
+				'on_arrival', function (invader, target, progress) target:support_arrived()
+					RemoveAttachedUIToObject(invader, 'NestRolePermanent')
+					RemoveAttachedUIToObject(invader, 'NestRoleClose')
+					RemoveAttachedUIToObject(invader, 'NestRoleFar')
+					invader:SetCommand("CmdDespawn")
+				return true end,
+				'proximity', 5000,
+			}),
+		},
+		CheckConnectivity = true,
+		ClearArea = 256,
+		ClearRadius = 1000,
+		DistFromOthers = 1000,
+		EnabledInTutorial = true,
+		EnabledWithoutSurvivors = false,
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			return nest_find_attack_spawn(self,spawn_class, target, context)
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj.from_nest = self.location
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
+			NotificationObjAdd("UnitsSupporting", obj)
+		end,
+		SpawnClass = "Skarabei_Manhunting",
+		SurvivorDistMax = -1000,
+		SurvivorSpawnDistMin = 75000,
+		TargetClass = "Human",
+		TargetDistMax = 150000,
+		TargetDistMin = 75000,
+		TargetFilter = function (obj) return not obj:IsVirtual() end,
+		TargetStartPosOnMissingTarget = true,
+		group = "Attacks_Insects_NEW",
+		id = "Nest_wakeup_alarm_passive",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemAnimalSpawnDef', {
+		Behaviours = {
+			PlaceObj('InvaderBehaviourNestScout', {
+				'Duration', 960000,
+				'RandomDuration', 960000,
+				'distance_points', 15000,
+				'SearchLabels', {},
+				'ForcedClasses', {
+					"TerritorialNest",
+				},
+			}),
+			PlaceObj('InvaderBehaviourPassiveMove', {
+				'Duration', 0,
+				'complex_targeting', true,
+				'targeting_function', function (self, invader, progress) return invader.from_nest end,
+				'on_arrival', function (invader, target, progress) invader:ReportScoutingResult()
+					invader:SetCommand("CmdDespawn")
+				return true end,
+			}),
+		},
+		CheckConnectivity = true,
+		ClearArea = 256,
+		ClearRadius = 1000,
+		DistFromOthers = 1000,
+		EnabledInTutorial = true,
+		EnabledWithoutSurvivors = false,
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			return nest_find_attack_spawn(self,spawn_class, target, context)
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj.from_nest = self.location
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.mission_scout = true
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
+		end,
+		SpawnClass = "Skarabei_Manhunting",
+		SurvivorDistMax = -1000,
+		SurvivorSpawnDistMin = 75000,
+		TargetClass = "Human",
+		TargetDistMax = 150000,
+		TargetDistMin = 75000,
+		TargetFilter = function (obj) return not obj:IsVirtual() end,
+		TargetStartPosOnMissingTarget = true,
+		group = "Attacks_Insects_NEW",
+		id = "Nest_scout_passive",
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemAnimalSpawnDef', {
+		Behaviours = {
+			PlaceObj('InvaderBehaviourPassiveMove', {
+				'Duration', 0,
+				'complex_targeting', true,
+				'targeting_function', function (self, invader, progress)
+					local nest_class = invader:GetNestClass()
+					local map = MapFindNearest(true, true, nest_class, function(nest)
+						if nest.closest and not (invader.from_nest == nest) then
+							return true
+						end
+					end)
+					return map
+				end,
+				'on_arrival', function (invader, target, progress)
+					target:support_arrived()
+					RemoveAttachedUIToObject(invader, 'NestRolePermanent')
+					RemoveAttachedUIToObject(invader, 'NestRoleClose')
+					RemoveAttachedUIToObject(invader, 'NestRoleFar')
+					invader:SetCommand("CmdDespawn")
+					return true
+				end,
+				'proximity', 5000,
+			}),
+		},
+		CheckConnectivity = true,
+		ClearArea = 256,
+		ClearRadius = 1000,
+		DistFromOthers = 1000,
+		EnabledInTutorial = true,
+		EnabledWithoutSurvivors = false,
+		FindSpawnLoc = function (self, spawn_class, target, context)
+			return nest_find_attack_spawn(self,spawn_class, target, context)
+		end,
+		PostSpawn = function (self, obj, target, context)
+			obj.from_nest = self.location
+			if IsKindOf(obj,'Robot') then
+				obj:SetInvader(true)
+			end
+			obj.CombatHostile = false
+			obj.forced_aggression = false
+			obj.forced_aggression_until = nil
+			NotificationObjAdd("UnitsSupporting", obj)
+		end,
+		SpawnClass = "Skarabei_Manhunting",
+		SurvivorDistMax = -1000,
+		SurvivorSpawnDistMin = 75000,
+		TargetClass = "Human",
+		TargetDistMax = 150000,
+		TargetDistMin = 75000,
+		TargetFilter = function (obj) return not obj:IsVirtual() end,
+		TargetStartPosOnMissingTarget = true,
+		group = "Attacks_Insects_NEW",
+		id = "Support_same_species_passive",
+		save_in = "Mod/TGkJ3Tu",
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "Ritual Site",
@@ -2305,6 +2322,11 @@ PlaceObj('ModItemExpeditionPreset', {
 	FoundByExplorationWeight = 30,
 	Icon = "UI/Icons/Expeditions/5_tall_stones",
 	Obsolete = true,
+	Prerequisites = {
+		PlaceObj('CheckExpression', {
+			Expression = function (self, obj) return false end,
+		}),
+	},
 	StoryBits = {
 		PlaceObj('ExpeditionStoryBitWeight', {
 			'StoryBit', "NA_Ritual_Site",
@@ -2475,6 +2497,14 @@ PlaceObj('ModItemFolder', {
 		},
 		save_in = "Mod/TGkJ3Tu",
 	}),
+	PlaceObj('ModItemOptionNumber', {
+		'name', "NA_max_species_allowed",
+		'DisplayName', "Max Species Allowed",
+		'Help', "How many different nest species can be on the map at once?<newline><style TextNegative>Expedition(s) that spawn nests will ignore this!",
+		'DefaultValue', 5,
+		'MinValue', 3,
+		'MaxValue', 20,
+	}),
 	}),
 PlaceObj('ModItemFolder', {
 	'name', "Nest Content: Shogu",
@@ -2591,7 +2621,7 @@ PlaceObj('ModItemFolder', {
 		NotificationTitle = T(898228788625, --[[ModItemStoryBit new_nest_shogu NotificationTitle]] "A meteor is landing nearby"),
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_shogu') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_shogu') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -2733,6 +2763,9 @@ PlaceObj('ModItemFolder', {
 					}),
 				},
 			}),
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return false end,
+			}),
 		},
 		RelevantSkills = set( "Farming", "Healing" ),
 		StoryBits = {
@@ -2820,7 +2853,7 @@ PlaceObj('ModItemFolder', {
 				param_bindings = false,
 			}),
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_juno') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_juno') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -2843,8 +2876,16 @@ PlaceObj('ModItemFolder', {
 		Effects = {
 			PlaceObj('ExecuteCode', {
 				Code = function (self, obj)
+					local force
+					if Get_difficulty_offset() > 4 then
+						force = true
+					else
+						force = false
+						end
 					local converted_nest = Juno_Cancer(force)
-					AddGameNotification("JunoNestSpawned", nil, nil, {converted_nest})
+					if converted_nest then
+						AddGameNotification("JunoNestSpawned", nil, nil, {converted_nest})
+					end
 				end,
 				param_bindings = false,
 			}),
@@ -2858,13 +2899,13 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckRandom', {
-				Chance = 5,
+				Chance = 15,
 				param_bindings = false,
 			}),
 			PlaceObj('CheckExpression', {
 				Expression = function (self, obj)
 					local nest_convertible = MapCount(true,'TerritorialNest',function(nest)
-					if nest.class ~= 'JunoNest' and nest.spawned_on + const.Scale.years < GameTime() then
+					if nest.class ~= 'JunoNest' and nest.spawned_on and nest.spawned_on + const.Scale.years < GameTime() then
 						return true
 					end 
 					end)
@@ -3007,6 +3048,9 @@ PlaceObj('ModItemFolder', {
 					}),
 				},
 			}),
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return false end,
+			}),
 		},
 		RelevantSkills = set( "Farming", "Physical" ),
 		StoryBits = {
@@ -3143,7 +3187,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_glutch') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_glutch') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -3285,6 +3329,9 @@ PlaceObj('ModItemFolder', {
 					}),
 				},
 			}),
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return false end,
+			}),
 		},
 		RelevantSkills = set( "Construction", "Crafting", "Farming" ),
 		StoryBits = {
@@ -3381,7 +3428,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_metal_boar') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_metal_boar') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -3523,6 +3570,9 @@ PlaceObj('ModItemFolder', {
 					}),
 				},
 			}),
+			PlaceObj('CheckExpression', {
+				Expression = function (self, obj) return false end,
+			}),
 		},
 		RelevantSkills = set( "Construction", "Crafting", "Farming" ),
 		StoryBits = {
@@ -3599,7 +3649,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_draka') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_draka') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -4735,7 +4785,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_deathfly') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_deathfly') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -5761,7 +5811,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_consortium') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_consortium') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -6352,7 +6402,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_shriekers') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_shriekers') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -7615,7 +7665,7 @@ PlaceObj('ModItemFolder', {
 		OneTime = false,
 		Prerequisites = {
 			PlaceObj('CheckExpression', {
-				Expression = function (self, obj) return Can_spawn_nest('nesting_scissorhands') end,
+				Expression = function (self, obj) return Can_spawn_nest('nesting_scissorhands') or NA_exp_ignore end,
 				param_bindings = false,
 			}),
 		},
@@ -8235,64 +8285,6 @@ PlaceObj('ModItemFolder', {
 		}),
 	}),
 	}),
-PlaceObj('ModItemTrait', {
-	Description = T(978016247668, --[[ModItemTrait NA_balloon_ejected_1 Description]] "Was stranded on an expedition and had to survive in the wilderness, on a horse with no name.<newline>But after 9 days, they let the horse run free.... Wait there are horses?!?!?<newline>Granted +1 farming skill, interested in farming."),
-	DisplayName = T(380286860366, --[[ModItemTrait NA_balloon_ejected_1 DisplayName |gender-variants]] "On a horse with no name"),
-	Modifiers = {
-		PlaceObj('ModifySkill', {
-			Id = "autoid_TGkJ3Tu_PHmJyCv",
-			Inclination = "Interested",
-			Level = 1,
-			Skill = "Farming",
-		}),
-		PlaceObj('ModifyUnitActivity', {
-			Action = "allow",
-			Activity = "Ranching",
-			FilterBy = "Farming",
-			Id = "autoid_TGkJ3Tu_Q5TWWfe",
-			Reason = "Survived with help of horse to get back to base",
-		}),
-		PlaceObj('ModifyUnitActivity', {
-			Action = "allow",
-			Activity = "TrainAnimal",
-			FilterBy = "Farming",
-			Id = "",
-			Reason = "Survived with help of horse to get back to base",
-		}),
-	},
-	Obsolete = true,
-	id = "NA_balloon_ejected_1",
-	save_in = "Mod/TGkJ3Tu",
-}),
-PlaceObj('ModItemTrait', {
-	Obsolete = true,
-	id = "NA_balloon_ejected_2",
-	save_in = "Mod/TGkJ3Tu",
-}),
-PlaceObj('ModItemTrait', {
-	Obsolete = true,
-	id = "NA_balloon_ejected_3",
-	save_in = "Mod/TGkJ3Tu",
-}),
-PlaceObj('ModItemTrait', {
-	Description = T(453061281043, --[[ModItemTrait NA_balloon_ejected_4 Description]] "Was left stranded and far away from the base, and bonded with an animal pair on a journey worthy of a Major Blockbuster Movie. Alas, the only ones who will hear this tale are us...<newline>Granted a tame-able animal, and a bond with it."),
-	DisplayName = T(118054580707, --[[ModItemTrait NA_balloon_ejected_4 DisplayName |gender-variants]] "Trauma Bonded"),
-	Obsolete = true,
-	OnAddTrait = function (self, unit)
-		unit:TraumaBond()
-	end,
-	id = "NA_balloon_ejected_4",
-	save_in = "Mod/TGkJ3Tu",
-}),
-PlaceObj('ModItemStoryBit', {
-	NotificationTitle = T(814693783701, --[[ModItemStoryBit NA_ExpeditionStranded NotificationTitle]] "A stranded expedition colonist has returned!"),
-	Obsolete = true,
-	Text = T(377731686815, --[[ModItemStoryBit NA_ExpeditionStranded Text]] "I... managed.... to make it back....\nI'm still far away from where I lay my head normally, but you can finally hear me!\nPlease help me make it the rest of the way, who knows what creatures are nearby and on red alert from my \n\n<em>This colonist is now back on the game map and are controllable again.\nThey now have a trait to commemorate their adventure... misadventure?</em>\n<c"),
-	Title = T(694245894653, --[[ModItemStoryBit NA_ExpeditionStranded Title]] "A lost colonist has managed to return safely"),
-	UseObjectImage = true,
-	id = "NA_ExpeditionStranded",
-	save_in = "Mod/TGkJ3Tu",
-}),
 PlaceObj('ModItemCode', {
 	'name', "NA_Msgs",
 	'CodeFileName', "Code/NA_Msgs.lua",
@@ -8333,5 +8325,10 @@ PlaceObj('ModItemStoryBit', {
 	Title = T(270620640598, --[[ModItemStoryBit nests_aggression_up Title]] "A nest type is now hostile to us!"),
 	id = "nests_aggression_up",
 	save_in = "Mod/TGkJ3Tu",
+}),
+PlaceObj('ModItemOptionToggle', {
+	'name', "NA_expedition_ignore_caps",
+	'Help', "Set to true if you want expeditions that spawn nests to ignore global/species/map nest caps.",
+	'DefaultValue', true,
 }),
 }

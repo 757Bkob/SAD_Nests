@@ -499,6 +499,24 @@ function EnhancedTerritorialNest:IsSleepy()
 	return self.state == 'sleepy'
 end
 
+function EnhancedTerritorialNest:prune_nest_units()
+	-- remove any invalid creatures from nest_creatures
+	local to_keep = {self.adult_class,self.hatchling_class,self.elder_class}
+	local to_remove = {}
+	for _, unit in ipairs(self.nest_members) do
+		if not table.find(to_keep,unit.class) then
+			to_remove[#to_remove+1] = unit
+			print("need to remove one!")
+		end
+	end
+	if #to_remove > 0 then
+		self:UpdateNextSpawnTime()
+	end
+	for _, un in ipairs(to_remove) do
+		self:RemoveNestMember(un)
+	end
+end
+
 function EnhancedTerritorialNest:change_nest_herd(force_evo)
 	DebugPrint(self.handle .. " " .. self.class .. " calculating if it needs to upgrade\n")
 	if force_evo then
@@ -522,27 +540,29 @@ function EnhancedTerritorialNest:change_nest_herd(force_evo)
 	self.hatchling_class = self.adult_class
 	self.adult_class = self.elder_class
 	self.elder_class = evo
-	-- remove any newly-invalid creatures from nest_creatures
-	local removed = false
-	local to_keep = {self.adult_class,self.hatchling_class,self.elder_class}
-	for _, unit in ipairs(self.nest_members) do
-		if not table.find(to_keep,unit.class) then
-			self:RemoveNestMember(unit)
-			-- This will force spawn a new set of higher tier nests.
-			-- If Nests are left unnattended they can get quite large groups defending it
-		end
-	end
-	if removed then
-		self:UpdateNextSpawnTime()
-	end
+	self:prune_nest_units()
 	if upgraded_flag then
-		-- just to make sure we know how close the player is now that they have more stuff
 		self:get_proximity()
 		NA_log_nest_evolved(self)
 		self.attacks_done = 0
 		self.attacks_to_evo = self.attacks_to_evo + 1
 	end
 	return upgraded_flag
+end
+
+function TerritorialNest:CountNestMembers()
+	local adults, hatchlings, elders = 0, 0, 0
+	for _, unit in ipairs(self.nest_members) do
+		local class = unit.class
+		if class == self.elder_class then
+			elders = elders + 1
+		elseif class == self.adult_class then
+			adults = adults + 1
+		elseif class == self.hatchling_class then
+			hatchlings = hatchlings + 1
+		end
+	end
+	return adults, hatchlings, elders
 end
 
 function EnhancedTerritorialNest:RegisterTarget(unit, time)
@@ -740,6 +760,12 @@ function nest_find_attack_spawn(spawndef_instance, spawn_class, target)
 	local retry = 10
 	local range = spawndef_instance.nest.max_range
 	local target_radius = 30 * guim
+	local near_player = function(pos)
+		local closest_colonist = MapFindNearest(point(x,y),true,'Human')
+		local closest_building = MapFindNearest(point(x,y),true,'Building')
+		if closest_colonist and pos:Dist2D(closest_colonist) < (50 * guim) then return true end
+		if closest_building and pos:Dist2D(closest_building) < (50 * guim) then return true end
+	end
 	-- Every non-returning branch must decrement retry (else the no-spot path spins) and leave x nil (else
 	-- `not x` falls out before retrying).
 	while not x and retry > 0 do
@@ -752,7 +778,8 @@ function nest_find_attack_spawn(spawndef_instance, spawn_class, target)
 			local temp_pos = point(x, y)
 			local playbox_check = playbox:Dist2(temp_pos) > 1
 			local under_nest = IsCloser2D(pos, temp_pos, nest_entity_radius)
-			if playbox_check or under_nest then
+			local near_p = near_player(temp_pos)
+			if playbox_check or under_nest or near_p then
 				x = nil
 				retry = retry - 1
 				range = range * 2
@@ -768,6 +795,7 @@ function nest_find_attack_spawn(spawndef_instance, spawn_class, target)
 			end
 		end
 	end
+	DebugPrint(spawndef_instance.nest.handle .. " " .. spawndef_instance.nest.class .. ' is unable to find spawn location for creature from a nest!')
 	return nil
 end
 
@@ -942,7 +970,7 @@ function EnhancedTerritorialNest:mega_consume()
 end
 
 function EnhancedTerritorialNest:alert_neighbor(allied_sleepy_nest)
-	DebugPrint(self.handle .. " " .. self.class .. " is sending support to the closest nest!\n")
+	DebugPrint(self.handle .. " " .. self.class .. " is waking up a farther away neighbor!\n")
 	local spawn_def = SpawnDefs['Nest_wakeup_alarm_passive']
 	local instance = {}
 	instance.location = self
@@ -1032,7 +1060,7 @@ function EnhancedTerritorialNest:growth_event()
 		else
 			spawn_def.fun(self)
 		end
-		DebugPrint(self.handle .. " " .. self.class .. spawn_def.st..'\n')
+		DebugPrint(self.handle .. " " .. self.class .. ' ' .. spawn_def.st..'\n')
 		if self.can_attack_player then
 			local atk_player = { fun = self.nest_attack_player, input = self.to_attack, st = 'Attacking player' }
 			DebugPrint(self.handle .. " " .. self.class .. " I'm also going to: attack the player!"..'\n')
@@ -1046,7 +1074,7 @@ end
 		-- being sent to a ~180-degree-opposite nest (which would cross the player's base).
 
 function EnhancedTerritorialNest:UpdateNextAttackTime()
-	DebugPrint("Nest updating when to attack next\n")
+	DebugPrint(self.handle .. " " .. self.class ..  "Nest updating when to attack next\n")
 	self.attack_delay = MoonInstance.AttackCooldownMin +
 		AsyncRand(MoonInstance.AttackCooldownMax - MoonInstance.AttackCooldownMin)
 	if Get_difficulty_offset() > 5 then
@@ -1219,7 +1247,7 @@ function UnitNesting:SetNest(nest)
 	self.nest = nest or nil
 	if IsValid(nest) then
 		nest:AddNestMember(self)
-		--self:AddHUDName()
+		self.CombatGroup = nest.CombatGroup
 	end
 end
 
@@ -1295,15 +1323,18 @@ function TerritorialNest:SpawnAround(class, range, instant, burrowed)
 	else
 		local obj
 		obj = def:new()
-		obj:SetNest(self)
+		if not obj.SetNest then
+			DebugPrint(self.handle .. " " .. self.class .. " doesn't have a SetNest function?!?")
+		end
+ 		obj:SetNest(self)
 		obj:SetPosAngle(x, y, const.InvalidZ, self:GetAngle() + self:Random(360 * 60, "SpawnNestMember"))
 		if not instant then
 			obj.init_with_command = "CmdSpawn"
 		end
+		obj.CombatGroup = self.CombatGroup
 		return obj
 	end
 	-- in case we have changed what combat groups this nest is
-	obj.CombatGroup = self.CombatGroup
 	return false
 end
 

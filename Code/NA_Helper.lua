@@ -16,6 +16,8 @@ MapVar("Max_nests_allowed", 20)
 MapVar('NA_NestRoleZoom', 3)
 MapVar('NA_NestRoleName', false)
 MapVar('NA_Aggression_up_logs', {})
+MapVar('NA_max_species',5)
+MapVar('NA_exp_ignore',true)
 
 function NA_Mod_Set(id)
 	id = id or CurrentModId
@@ -50,6 +52,12 @@ function NA_Mod_Set(id)
 		NA_NestRoleName = true
 	else
 		NA_NestRoleName = false
+	end
+	if options.NA_max_species_allowed then NA_max_species = options.NA_max_species_allowed end
+	if options.NA_expedition_ignore_caps then
+		NA_exp_ignore = options.NA_max_species_allowed
+	else
+		NA_exp_ignore = false
 	end
 end
 
@@ -503,9 +511,10 @@ end
 function NA_log_nest_evolved(nest)
 	local notif_level = Nest_Notifications or 1
 	if notif_level == 2 then
-		ForceActivateStoryBit('nests_evolving', self, true)
+		ForceActivateStoryBit('nests_evolving', true)
 	elseif notif_level == 1 then
-		AddGameNotification("nests_evolving", nil, nil, { nest })
+		--AddGameNotification("nests_evolving", nil, nil, { nest })
+		NotificationObjAdd("nests_evolving", nest)
 	end
 end
 
@@ -543,6 +552,37 @@ function Get_center_of_survivors()
 	survivor_centre_cache = center
 	survivor_centre_stamp = GameTime()
 	return center
+end
+
+function UnitInvader:IsForcedAttackTarget(target)
+	if target == self or not self.forced_aggression then
+		return
+	end
+	local combat_group = target.CombatGroup
+	if combat_group == self.CombatGroup then
+		return
+	-- makes base attacking units ignore ALL creatures with a nest and nest buildings.
+	elseif (self.nest or target.nest or IsKindOf(target,'TerritorialNest')) and (self.CombatGroup == 'base_attacker' or target.CombatGroup == 'base_attacker') then
+		return
+	end
+	local forced
+	local forced_groups = self.forced_aggression_groups
+	if forced_groups then
+		assert(next(forced_groups))
+		if not forced_groups[combat_group or "Humans"] then
+			return
+		end
+		forced = true
+	end
+	local forced_classes = self.forced_aggression_classes
+	if forced_classes then
+		assert(#forced_classes > 0)
+		if not IsKindOfClasses(target, forced_classes) then
+			return
+		end
+		forced = true
+	end
+	return forced
 end
 
 function NA_QA(full_log)
@@ -642,11 +682,6 @@ function Get_species_nests()
 	return ret
 end
 
-function UnitInvader:GetNestClass()
-	local species = self:Get_Nesting_Species()
-	return Presets.NestingSpeciesPreset.Default[species].nest_class
-end
-
 function UnitInvader:Get_Nesting_Species()
 	for i = 1, #Presets.NestingSpeciesPreset.Default do
 		if Presets.NestingSpeciesPreset.Default[i] then
@@ -655,6 +690,12 @@ function UnitInvader:Get_Nesting_Species()
 		end
 	end
 	return false
+end
+
+function UnitInvader:GetNestClass()
+	local species = self:Get_Nesting_Species()
+	if not species then return Presets.NestingSpeciesPreset.Default['nesting_shriekers'].nest_class end
+	return Presets.NestingSpeciesPreset.Default[species].nest_class
 end
 
 function EnhancedTerritorialNest:Cheat_Find_all_enemies()
@@ -683,7 +724,7 @@ function Can_spawn_nest(species_id,ignore_cds)
 	local species_count = MapCount(true,nest_class)
 	local global_count = MapCount(true,'TerritorialNest')
 	if species_count >= cap or global_count >= global_cap then return false end
-	if species_count == 0 and #Species_on_map() >= 6 then return false end
+	if species_count == 0 and #Species_on_map() >= NA_max_species then return false end
 	if not ignore_cds then
 		local cd = Nest_Species_Savegame_Stats[species_id][species_id .. '_nest_spawn_cd']
 		local global_cd = Global_nest_spawn_cd
