@@ -19,7 +19,7 @@ function Juno_Cancer(force)
 	if #nests > 0 then
 		local roll = AsyncRand(#nests)+1
 		local to_convert = nests[roll]
-		return Convert_nest_into(to_convert, 'nesting_juno')
+		return Convert_nest_into(to_convert, 'nesting_juno',Tech_column_no_tech_left)
 	end
 end
 
@@ -620,7 +620,7 @@ function EnhancedTerritorialNest:SwitchState(new_state)
 	DebugPrint(self.handle .. " " .. self.class .. " switching it's internal state!\n")
 	new_state = new_state or nil
 	local notif_level = Nest_Notifications
-	if not new_state or new_state == self.state or not self:is_player_known() then
+	if not new_state or new_state == self.state then --or not self:is_player_known() then
 		return
 	end
 	if new_state == 'sleepy' and self.state == 'asleep' then
@@ -946,7 +946,7 @@ function EnhancedTerritorialNest:support_arrived(allied_unit)
 	local compare = allied_unit.class
 	--print("This unit is a tier: ",EE_get_tier(compare),' tier unit\n')
 	local approx_tier = EE_get_tier(compare)
-	if  approx_tier and approx_tier > my_best then
+	if approx_tier and approx_tier > my_best then
 		self.attacks_done = self.attacks_done + 1
 		if self.attacks_done > self.attacks_to_evo then
 			self:change_nest_herd(true)

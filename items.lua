@@ -1814,9 +1814,11 @@ PlaceObj('ModItemFolder', {
 				'Duration', 0,
 				'complex_targeting', true,
 				'targeting_function', function (self, invader, progress) return invader.from_nest end,
-				'on_arrival', function (invader, target, progress) invader:ReportScoutingResult()
+				'on_arrival', function (invader, target, progress)
+					invader:ReportScoutingResult()
 					invader:SetCommand("CmdDespawn")
-				return true end,
+					return true
+				end,
 			}),
 		},
 		CheckConnectivity = true,
@@ -1830,6 +1832,7 @@ PlaceObj('ModItemFolder', {
 		end,
 		PostSpawn = function (self, obj, target, context)
 			obj.from_nest = self.location
+			obj.CombatGroup = obj.from_nest.CombatGroup
 			if IsKindOf(obj,'Robot') then
 				obj:SetInvader(true)
 			end
@@ -1859,19 +1862,21 @@ PlaceObj('ModItemFolder', {
 				'complex_targeting', true,
 				'targeting_function', function (self, invader, progress)
 					local nest_class = invader:GetNestClass()
-					local map = MapFindNearest(true, true, nest_class, function(nest)
-						if nest:IsAsleep() and not (invader.from_nest == nest) then
+					local map = MapFindNearest(true, true, nest_class, function(nest,me)
+						if nest:IsAsleep() and not (me.from_nest == nest) then
 							return true
 						end
-					end)
+					end,invader)
 					return map
 				end,
-				'on_arrival', function (invader, target, progress) target:support_arrived()
+				'on_arrival', function (invader, target, progress)
+					target:support_arrived()
 					RemoveAttachedUIToObject(invader, 'NestRolePermanent')
 					RemoveAttachedUIToObject(invader, 'NestRoleClose')
 					RemoveAttachedUIToObject(invader, 'NestRoleFar')
 					invader:SetCommand("CmdDespawn")
-				return true end,
+					return true
+				end,
 				'proximity', 5000,
 			}),
 		},
@@ -1886,6 +1891,7 @@ PlaceObj('ModItemFolder', {
 		end,
 		PostSpawn = function (self, obj, target, context)
 			obj.from_nest = self.location
+			obj.CombatGroup = obj.from_nest.CombatGroup
 			if IsKindOf(obj,'Robot') then
 				obj:SetInvader(true)
 			end
@@ -1921,9 +1927,11 @@ PlaceObj('ModItemFolder', {
 				'Duration', 0,
 				'complex_targeting', true,
 				'targeting_function', function (self, invader, progress) return invader.from_nest end,
-				'on_arrival', function (invader, target, progress) invader:ReportScoutingResult()
+				'on_arrival', function (invader, target, progress)
+					invader:ReportScoutingResult()
 					invader:SetCommand("CmdDespawn")
-				return true end,
+					return true
+				end,
 			}),
 		},
 		CheckConnectivity = true,
@@ -1937,6 +1945,7 @@ PlaceObj('ModItemFolder', {
 		end,
 		PostSpawn = function (self, obj, target, context)
 			obj.from_nest = self.location
+			obj.CombatGroup = obj.from_nest.CombatGroup
 			if IsKindOf(obj,'Robot') then
 				obj:SetInvader(true)
 			end
@@ -1964,11 +1973,11 @@ PlaceObj('ModItemFolder', {
 				'complex_targeting', true,
 				'targeting_function', function (self, invader, progress)
 					local nest_class = invader:GetNestClass()
-					local map = MapFindNearest(true, true, nest_class, function(nest)
-						if nest.closest and not (invader.from_nest == nest) then
+					local map = MapFindNearest(true, true, nest_class, function(nest,me)
+						if nest.closest and not (me.from_nest == nest) then
 							return true
 						end
-					end)
+					end,invader)
 					return map
 				end,
 				'on_arrival', function (invader, target, progress)
@@ -1993,6 +2002,7 @@ PlaceObj('ModItemFolder', {
 		end,
 		PostSpawn = function (self, obj, target, context)
 			obj.from_nest = self.location
+			obj.CombatGroup = obj.from_nest.CombatGroup
 			if IsKindOf(obj,'Robot') then
 				obj:SetInvader(true)
 			end
@@ -3069,6 +3079,39 @@ PlaceObj('ModItemFolder', {
 		display_name = T(263174305241, --[[ModItemExpeditionPreset NestAwaken_Exp_Juno_Nest display_name]] "[NA] Hunting Ground"),
 		id = "NestAwaken_Exp_Juno_Nest",
 		mod_version_major = 3,
+		save_in = "Mod/TGkJ3Tu",
+	}),
+	PlaceObj('ModItemStoryBit', {
+		Category = "Midnight",
+		Effects = {
+			PlaceObj('ExecuteCode', {
+				Code = function (self, obj)
+					local converted_nest = Juno_Cancer(true)
+					if converted_nest then
+						AddGameNotification("JunoNestSpawned", nil, nil, {converted_nest})
+					end
+				end,
+				param_bindings = false,
+			}),
+		},
+		HasNotification = false,
+		HasPopup = false,
+		NotificationPriority = "Important",
+		NotificationText = T(316071428487, --[[ModItemStoryBit new_nest_juno_actual_forcetest NotificationText]] "A meteor is landing nearby"),
+		NotificationTitle = T(935639039777, --[[ModItemStoryBit new_nest_juno_actual_forcetest NotificationTitle]] "A meteor is landing nearby"),
+		OneTime = false,
+		SelectObject = false,
+		Sets = set( "Negative" ),
+		Text = T(448783497360, --[[ModItemStoryBit new_nest_juno_actual_forcetest Text]] "There is a meteor on course to land close to us.\nOur calculations note that it is too small to cause more than a small earthquake, so thank goodness for that!\n\nWe can't make out what it is composed of...\nBut it must have some rare minerals inside of it!"),
+		Title = T(864502654061, --[[ModItemStoryBit new_nest_juno_actual_forcetest Title]] "A meteor is landing nearby"),
+		Trigger = "Midnight",
+		group = "Default",
+		id = "new_nest_juno_actual_forcetest",
+		max_reply_id = 3,
+		qa_info = PlaceObj('PresetQAInfo', {
+			Log = "Modified by Svetlio on 2020-Mar-04\nModified by Lina on 2020-Mar-04\nModified by Lina on 2020-Mar-06\nModified by Lina on 2020-Mar-26\nModified by Lina on 2020-Jun-25\nModified by Lina on 2020-Jul-15\nModified by Lina on 2020-Sep-28\nModified by Lina on 2020-Oct-26\nModified by Lina on 2021-Jan-12\nModified by Ivan on 2021-Feb-05\nModified by Ivan on 2021-Feb-24\nModified by Gaby on 2021-Mar-02\nModified by Ivan on 2021-Mar-02\nModified by Ivan on 2021-Mar-22\nModified by Gaby on 2021-Mar-25\nModified by Bobby on 2021-Aug-02\nModified by Ivan on 2021-Sep-20\nModified by Ivan on 2021-Nov-04\nModified by Xaerial on 2022-Sep-05\nModified by Xaerial on 2022-Oct-10",
+			param_bindings = false,
+		}),
 		save_in = "Mod/TGkJ3Tu",
 	}),
 	}),
